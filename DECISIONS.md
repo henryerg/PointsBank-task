@@ -122,6 +122,14 @@ needs a commercial rule, such as a minimum award, before real use.
 **Alternative:** administration endpoints.
 **Why:** the brief does not ask for them.
 
+### How does an operator choose a buyer?
+
+**Decision:** `GET /api/v1/buyers` returns the ID and name of every buyer.
+**Alternative:** type the buyer's ID.
+**Why:** nobody knows IDs by heart. It returns no email addresses, because the interface does not
+need them.
+**Cost:** every client can see all buyers. With authentication, a buyer must see only itself.
+
 ### Can a price be changed or backdated?
 
 **Decision:** no. Prices are append-only, one per buyer and moment, and start now or later.

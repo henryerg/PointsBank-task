@@ -11,6 +11,7 @@ defmodule PointsBankWeb.Router do
     get "/health", HealthController, :show
 
     scope "/v1" do
+      get "/buyers", BuyerController, :index
       post "/buyers/:buyer_id/top-ups", TopUpController, :create
       get "/buyers/:buyer_id/balance", BuyerBalanceController, :show
       get "/buyers/:buyer_id/awards", AwardController, :index

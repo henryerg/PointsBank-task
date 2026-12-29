@@ -10,7 +10,7 @@ written as Phoenix contexts, and the web layer only delivers them over HTTP.
 | Context | Owns | Public functions |
 |---|---|---|
 | Ledger | Accounts, journals, postings, balances, top-ups | `top_up`, `lock_accounts`, `post`, `movements`, `prepaid_balance`, `points_balance`, `balance_before`, `list_top_ups`, `settled_until`, `close_until`, `check_integrity`, `list_balance_discrepancies`, `rebuild_balances`, and functions to open and fetch accounts |
-| Partners | Buyers and their price schedules | `register_buyer`, `fetch_buyer`, `change_email`, `schedule_price`, `price_in_force` |
+| Partners | Buyers and their price schedules | `register_buyer`, `fetch_buyer`, `list_buyers`, `change_email`, `schedule_price`, `price_in_force` |
 | Membership | Members and membership numbers | `enroll_member`, `resolve`, `membership_numbers` |
 | Issuance | Awards and reversals | `award_points`, `reverse_award`, `list_awards`, `list_activity` |
 | Reporting | Statements, reconciliation, notifications | `read_statement`, `finalize_statement`, `notify_statement_ready`, `reconcile`, `latest_reconciliation` |

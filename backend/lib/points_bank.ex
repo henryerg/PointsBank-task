@@ -9,5 +9,5 @@ defmodule PointsBank do
   # The exports are what the web layer may use.
   use Boundary,
     deps: [PointsBank.Repo],
-    exports: [Health, Issuance, Ledger, Membership, Reporting]
+    exports: [Health, Issuance, Ledger, Membership, Partners, Reporting]
 end

@@ -24,11 +24,17 @@ defmodule PointsBank.Partners do
     end
   end
 
+  @doc "All buyers, sorted by name."
+  @spec list_buyers() :: [Buyer.t()]
+  def list_buyers do
+    BuyerRecord |> order_by([:name, :id]) |> Repo.all() |> Enum.map(&to_buyer/1)
+  end
+
   @spec fetch_buyer(Ecto.UUID.t()) :: {:ok, Buyer.t()} | {:error, :buyer_not_found}
   def fetch_buyer(buyer_id) do
     case Repo.get(BuyerRecord, buyer_id) do
       nil -> {:error, :buyer_not_found}
-      record -> {:ok, %Buyer{id: record.id, name: record.name, email: record.email}}
+      record -> {:ok, to_buyer(record)}
     end
   end
 
@@ -114,6 +120,10 @@ defmodule PointsBank.Partners do
   defp to_utc_microseconds(datetime) do
     %{microsecond: {microsecond, _precision}} = utc = DateTime.shift_zone!(datetime, "Etc/UTC")
     %{utc | microsecond: {microsecond, 6}}
+  end
+
+  defp to_buyer(%BuyerRecord{} = record) do
+    %Buyer{id: record.id, name: record.name, email: record.email}
   end
 
   defp to_price(%PriceRecord{} = record) do

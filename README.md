@@ -74,6 +74,7 @@ dev exec frontend npm run typecheck
 
 | Method and path | Purpose |
 |---|---|
+| `GET /api/v1/buyers` | The ID and name of every buyer |
 | `POST /api/v1/buyers/:buyer_id/top-ups` | Record funds already received from a buyer |
 | `GET /api/v1/buyers/:buyer_id/balance` | A buyer's prepaid balance |
 | `POST /api/v1/buyers/:buyer_id/awards` | Award points to a member |
@@ -170,7 +171,7 @@ Errors have a stable `code` and a readable `message`. Some have `details`:
 | 422 | `invalid_amount`, `invalid_points`, `invalid_membership_number`, `invalid_page`, `invalid_period`, `period_not_closed`, `no_price_in_force`, `insufficient_balance`, `reversal_exceeds_remaining`, `cost_out_of_range`, `balance_limit_exceeded` |
 | 500 | `statement_inconsistent` if the entries do not explain the balance; it is logged |
 
-Buyers, prices and members have no endpoints. They are created with
+There are no endpoints to create buyers, prices or members. They are created with
 `PointsBank.Partners` and `PointsBank.Membership`, as in `backend/priv/repo/seeds.exs`.
 
 ## Background jobs
