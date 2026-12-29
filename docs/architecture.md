@@ -108,7 +108,8 @@ The only one is the service that tells a buyer a statement is ready.
 from the environment; in development it is Mailpit.
 
 The SMTP client waits up to 20 minutes for a reply and repeats failures by itself. The adapter
-gives it 30 seconds and turns its repeats off, so that Oban alone decides about retries.
+gives it 30 seconds and turns its repeats off, so that Oban alone decides about retries. If the
+client crashes, the outcome is unknown, and the job records that like any other failure.
 
 ## Background jobs
 

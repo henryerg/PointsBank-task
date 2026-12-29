@@ -4,6 +4,8 @@ defmodule PointsBank.Reporting.EmailNotifierTest do
   # Changes the configuration of the mailer.
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog
+
   alias PointsBank.Reporting.{EmailNotifier, Mailer, StatementPeriod, StatementReady}
   alias PointsBank.SmtpServer
 
@@ -62,11 +64,29 @@ defmodule PointsBank.Reporting.EmailNotifierTest do
     assert_received {:message, _message}
   end
 
-  defp deliver_to(port) do
+  test "an address that cannot be encoded is a permanent failure" do
+    for address <- ["a\0b@buyer.example", ~s("a@buyer.example)] do
+      assert {:error, {:permanent, _reason}} = deliver_to(SmtpServer.start(), address)
+    end
+  end
+
+  # Swoosh raises for a domain name that is not valid. A crash must not take the job with it,
+  # because the failure would then never be recorded.
+  test "a crash of the mail client is returned as an unknown outcome" do
+    log =
+      capture_log(fn ->
+        assert {:error, {:outcome_unknown, _reason}} =
+                 deliver_to(SmtpServer.start(), "accounts@buyer\u00A0.example")
+      end)
+
+    assert log =~ "bad_label"
+  end
+
+  defp deliver_to(port, address \\ @notification.email) do
     config = Application.fetch_env!(:points_bank, Mailer)
     Application.put_env(:points_bank, Mailer, Keyword.put(config, :port, port))
     on_exit(fn -> Application.put_env(:points_bank, Mailer, config) end)
 
-    EmailNotifier.deliver(@notification)
+    EmailNotifier.deliver(%{@notification | email: address})
   end
 end
