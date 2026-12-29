@@ -3,9 +3,8 @@
 The points bank of a prepaid loyalty programme. Buyers prepay in EUR and award
 points to members; every balance comes from a double-entry ledger.
 
-**Status:** buyers, prices, members, the ledger, top-ups and balances work. Awards,
-reversals, statements, background jobs and the frontend features are designed but not
-implemented.
+**Status:** buyers, prices, members, the ledger, top-ups, awards and reversals work.
+Statements, background jobs and the frontend features are designed but not implemented.
 
 ## Setup
 
@@ -77,34 +76,66 @@ dev exec frontend npm run typecheck
 |---|---|
 | `POST /api/v1/buyers/:buyer_id/top-ups` | Record funds already received from a buyer |
 | `GET /api/v1/buyers/:buyer_id/balance` | A buyer's prepaid balance |
+| `POST /api/v1/buyers/:buyer_id/awards` | Award points to a member |
+| `GET /api/v1/buyers/:buyer_id/awards` | A buyer's awards with their reversals, newest first |
+| `POST /api/v1/buyers/:buyer_id/awards/:award_id/reversals` | Reverse some or all points of an award |
 | `GET /api/v1/members/:membership_number/balance` | A member's points balance |
 | `GET /api/health` | `200` if the database answers, otherwise `503` |
 
-Amounts are whole cents and whole points, as JSON numbers.
+Amounts are whole cents and whole points, as JSON numbers. Prices are strings, because they
+have up to 8 decimal places.
 
 ```bash
-curl http://localhost:4000/api/v1/buyers/$BUYER_ID/top-ups \
-  -H 'content-type: application/json' -d '{"amount_cents": 100000}'
+API=http://localhost:4000/api/v1/buyers/$BUYER_ID
+
+curl $API/top-ups -H 'content-type: application/json' -H 'idempotency-key: top-up-1' \
+  -d '{"amount_cents": 100000}'
+
+curl $API/awards -H 'content-type: application/json' -H 'idempotency-key: award-1' \
+  -d '{"membership_number": "MEMBER0001", "points": 200}'
+
+curl $API/awards/$AWARD_ID/reversals -H 'content-type: application/json' \
+  -H 'idempotency-key: reversal-1' -d '{"points": 50}'
 ```
 
+An award, and a reversal of it:
+
 ```json
-{"data": {"id": "…", "buyer_id": "…", "currency": "EUR", "amount_cents": 100000,
-          "balance_cents": 100000, "occurred_at": "2026-12-28T12:00:00.000000Z"}}
+{"data": {"id": "…", "buyer_id": "…", "membership_number": "MEMBER0001", "points": 200,
+          "currency": "EUR", "cost_cents": 170, "eur_per_point": "0.0085", "price_id": "…",
+          "awarded_at": "2026-12-29T12:00:00.000000Z"}}
+
+{"data": {"id": "…", "award_id": "…", "points": 50, "currency": "EUR", "refund_cents": 42,
+          "reversed_at": "2026-12-29T12:05:00.000000Z"}}
 ```
 
-**A top-up is not idempotent yet.** Sending the request twice records it twice.
+To reverse an award completely, send its `remaining_points` from the list of awards. The
+list accepts `limit` (1 to 100, by default 50) and `cursor`, the `next_cursor` of the
+previous page.
 
-Errors have a stable `code` and a readable `message`:
+### Repeating a request
+
+Every `POST` requires an `Idempotency-Key` header with 1 to 255 visible ASCII characters.
+After a timeout, send the same request with the same key: it takes effect once, and the
+response is the original one. A key can be reused after an error, but not for a different
+request that follows a successful one.
+
+### Errors
+
+Errors have a stable `code` and a readable `message`. Some have `details`:
 
 ```json
-{"error": {"code": "buyer_not_found", "message": "No buyer has this ID."}}
+{"error": {"code": "insufficient_balance",
+           "message": "The prepaid balance does not cover the cost of the award.",
+           "details": {"required_cents": 170, "available_cents": 100}}}
 ```
 
 | Status | Codes |
 |---|---|
-| 400 | `bad_request`: the body is not valid JSON |
-| 404 | `buyer_not_found`, `member_not_found`, `not_found` for an unknown path |
-| 422 | `invalid_amount`, `balance_limit_exceeded` |
+| 400 | `idempotency_key_required`, `invalid_idempotency_key`, `bad_request` if the body is not valid JSON |
+| 404 | `buyer_not_found`, `member_not_found`, `award_not_found`, `not_found` for an unknown path |
+| 409 | `idempotency_conflict` |
+| 422 | `invalid_amount`, `invalid_points`, `invalid_membership_number`, `invalid_page`, `no_price_in_force`, `insufficient_balance`, `reversal_exceeds_remaining`, `cost_out_of_range`, `balance_limit_exceeded` |
 
 Buyers, prices and members have no endpoints. They are created with
 `PointsBank.Partners` and `PointsBank.Membership`, as in `backend/priv/repo/seeds.exs`.

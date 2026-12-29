@@ -13,6 +13,7 @@ defmodule PointsBank.DataCase do
 
       import Ecto.Query
       import PointsBank.Fixtures
+      import PointsBank.LedgerAssertions
     end
   end
 

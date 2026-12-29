@@ -3,16 +3,29 @@ defmodule PointsBank.Ledger do
   The immutable double-entry ledger, and the source of truth for every balance.
 
   This module is the only way to write to the ledger. Every buyer and member account
-  also has a stored balance, which `post/1` updates in the same transaction as the
+  also has a stored balance, which `post/3` updates in the same transaction as the
   postings it is derived from.
   """
 
   use Boundary,
-    deps: [PointsBank.Repo],
+    deps: [PointsBank.Idempotency, PointsBank.Repo],
     exports: [Account, Journal, MonetaryAmount, PointsQuantity, Posting]
 
+  alias PointsBank.Idempotency
+  alias PointsBank.Idempotency.Request
   alias PointsBank.Ledger.{Account, Journal, Store, TopUp}
   alias PointsBank.Repo
+
+  @type locked_accounts :: %{
+          locked_at: DateTime.t(),
+          balances: %{Ecto.UUID.t() => non_neg_integer()}
+        }
+
+  @type movement :: %{
+          occurred_at: DateTime.t(),
+          cents: non_neg_integer(),
+          points: non_neg_integer()
+        }
 
   @type posted_journal :: %{
           id: Ecto.UUID.t(),
@@ -59,53 +72,83 @@ defmodule PointsBank.Ledger do
   @doc """
   Records funds already received from a buyer.
 
-  The amount must be a positive integer number of cents.
+  The amount must be a positive integer number of cents. Repeating the call with the
+  same idempotency key returns the original top-up.
   """
-  @spec top_up(term(), term()) ::
+  @spec top_up(term(), term(), term()) ::
           {:ok, top_up()}
-          | {:error, :buyer_not_found | :invalid_amount | :balance_limit_exceeded}
-  def top_up(buyer_id, amount_cents) do
-    Repo.transact(fn ->
-      with {:ok, buyer_prepaid} <- fetch_buyer_account(buyer_id),
-           programme_cash = programme_account(:programme_cash),
-           {:ok, journal} <- TopUp.journal(programme_cash, buyer_prepaid, amount_cents),
-           {:ok, posted} <- post(journal) do
-        {:ok,
-         %{
-           id: posted.id,
-           buyer_id: buyer_prepaid.owner_id,
-           amount_cents: amount_cents,
-           occurred_at: posted.occurred_at,
-           balance_cents: posted.balances[buyer_prepaid.id]
-         }}
-      end
-    end)
+          | {:error,
+             :buyer_not_found
+             | :invalid_amount
+             | :balance_limit_exceeded
+             | :idempotency_key_required
+             | :invalid_idempotency_key
+             | :idempotency_conflict}
+  def top_up(buyer_id, amount_cents, idempotency_key) do
+    with {:ok, buyer_prepaid} <- fetch_buyer_account(buyer_id),
+         programme_cash = programme_account(:programme_cash),
+         {:ok, journal} <- TopUp.journal(programme_cash, buyer_prepaid, amount_cents),
+         {:ok, request} <-
+           Request.new(buyer_prepaid.owner_id, :top_up, idempotency_key,
+             amount_cents: amount_cents
+           ) do
+      Repo.transact(fn ->
+        case Idempotency.claim(request) do
+          {:new, id} -> create_top_up(id, buyer_prepaid, journal)
+          {:replay, id} -> {:ok, load_top_up(id, buyer_prepaid)}
+          {:error, reason} -> {:error, reason}
+        end
+      end)
+    end
   end
 
   @doc """
-  Writes a journal and updates the balances it affects.
+  Locks the balances of buyer and member accounts until the transaction ends, and reads
+  the time.
 
-  Must run inside the caller's transaction, so that the journal commits together with
-  whatever caused it. On an error nothing has been written.
+  Any journal that affects these accounts must wait. The time returned is therefore
+  later than that of every journal already posted to them, and earlier than that of
+  every one still to come. Use it for whatever has to agree with the journal, such as
+  the price of an award.
+
+  Lock all accounts of an operation in one call, which takes them in a fixed order.
   """
-  @spec post(Journal.t()) ::
+  @spec lock_accounts([Account.t()]) :: locked_accounts()
+  def lock_accounts(accounts) do
+    require_transaction!("lock_accounts/1")
+    balances = accounts |> Enum.map(& &1.id) |> Store.lock_balances()
+
+    %{locked_at: Store.database_time(), balances: balances}
+  end
+
+  @doc """
+  Writes a journal dated at the time of the lock, and updates the balances it affects.
+
+  `locked` must come from `lock_accounts/1` in the same transaction and cover every
+  buyer and member account in the journal. On an error nothing has been written.
+  """
+  @spec post(Journal.t(), locked_accounts(), Ecto.UUID.t()) ::
           {:ok, posted_journal()} | {:error, :insufficient_balance | :balance_limit_exceeded}
-  def post(%Journal{} = journal) do
-    if not Repo.in_transaction?() do
-      raise "PointsBank.Ledger.post/1 must be called inside a transaction"
-    end
-
+  def post(%Journal{} = journal, locked, journal_id \\ Ecto.UUID.generate()) do
+    require_transaction!("post/3")
     changes = Journal.owned_balance_changes(journal)
-    balances = changes |> Map.keys() |> Store.lock_balances()
 
-    with {:ok, new_balances} <- apply_changes(balances, changes) do
-      # Read after locking, so that journals of one buyer are dated in commit order.
-      occurred_at = Store.database_time()
-      journal_id = Store.insert_journal(journal, occurred_at)
-      :ok = Store.update_balances(new_balances)
+    with {:ok, balances} <- apply_changes(locked.balances, changes) do
+      :ok = Store.insert_journal(journal_id, journal, locked.locked_at)
+      :ok = Store.change_balances(changes)
 
-      {:ok, %{id: journal_id, occurred_at: occurred_at, balances: new_balances}}
+      {:ok, %{id: journal_id, occurred_at: locked.locked_at, balances: balances}}
     end
+  end
+
+  @doc """
+  What each journal moved between accounts, in cents and in points, by journal ID.
+
+  This is where the amounts of awards and reversals come from.
+  """
+  @spec movements([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => movement()}
+  def movements(journal_ids) do
+    Map.new(Store.list_movements(journal_ids), &Map.pop!(&1, :journal_id))
   end
 
   @doc "A buyer's prepaid balance in cents."
@@ -133,6 +176,30 @@ defmodule PointsBank.Ledger do
   def rebuild_balances do
     {:ok, :ok} = Repo.transact(fn -> {:ok, Store.rebuild_balances()} end)
     :ok
+  end
+
+  defp create_top_up(id, buyer_prepaid, journal) do
+    locked = lock_accounts([buyer_prepaid])
+
+    with {:ok, _posted} <- post(journal, locked, id), do: {:ok, load_top_up(id, buyer_prepaid)}
+  end
+
+  defp load_top_up(id, buyer_prepaid) do
+    %{^id => movement} = movements([id])
+
+    %{
+      id: id,
+      buyer_id: buyer_prepaid.owner_id,
+      amount_cents: movement.cents,
+      occurred_at: movement.occurred_at,
+      balance_cents: Store.balance_at(buyer_prepaid, movement.occurred_at)
+    }
+  end
+
+  defp require_transaction!(function) do
+    if not Repo.in_transaction?() do
+      raise "PointsBank.Ledger.#{function} must be called inside a transaction"
+    end
   end
 
   defp open_account(type, owner_id) do

@@ -1,11 +1,9 @@
 defmodule PointsBankWeb.BalanceControllersTest do
   use PointsBankWeb.ConnCase, async: true
 
-  alias PointsBank.Ledger
-
   test "shows a buyer's prepaid balance", %{conn: conn} do
     buyer = buyer_fixture()
-    {:ok, _top_up} = Ledger.top_up(buyer.id, 10_000)
+    {:ok, _top_up} = top_up(buyer, 10_000)
 
     assert conn |> get(~p"/api/v1/buyers/#{buyer.id}/balance") |> json_response(200) == %{
              "data" => %{"buyer_id" => buyer.id, "currency" => "EUR", "balance_cents" => 10_000}
@@ -14,7 +12,7 @@ defmodule PointsBankWeb.BalanceControllersTest do
 
   test "shows a member's points balance", %{conn: conn} do
     [buyer, member] = [buyer_fixture(), member_fixture("AB123456")]
-    {:ok, _top_up} = Ledger.top_up(buyer.id, 1_000)
+    {:ok, _top_up} = top_up(buyer, 1_000)
     {:ok, _journal} = post_award(buyer, member, 85, 100)
 
     assert conn |> get(~p"/api/v1/members/ab123456/balance") |> json_response(200) == %{

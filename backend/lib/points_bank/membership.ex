@@ -3,7 +3,9 @@ defmodule PointsBank.Membership do
   Members and their membership numbers.
   """
 
-  use Boundary, deps: [PointsBank.Ledger, PointsBank.Repo], exports: [Member]
+  use Boundary, deps: [PointsBank.Ledger, PointsBank.Repo], exports: [Member, MembershipNumber]
+
+  import Ecto.Query
 
   alias PointsBank.Ledger
   alias PointsBank.Membership.{Member, MemberRecord, MembershipNumber}
@@ -32,6 +34,17 @@ defmodule PointsBank.Membership do
     else
       _ -> {:error, :member_not_found}
     end
+  end
+
+  @doc "The membership numbers of the given members, by member ID."
+  @spec membership_numbers([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => String.t()}
+  def membership_numbers(member_ids) do
+    query =
+      from member in MemberRecord,
+        where: member.id in ^member_ids,
+        select: {member.id, member.membership_number}
+
+    query |> Repo.all() |> Map.new()
   end
 
   defp insert_member(number) do

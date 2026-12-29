@@ -5,11 +5,9 @@
 alias PointsBank.{Membership, Partners, Repo}
 
 if Repo.aggregate("buyers", :count) == 0 do
-  now = DateTime.utc_now()
-
   for {name, eur_per_point} <- [{"Alpine Hotels", "0.0085"}, {"City Retail", "0.012345"}] do
     {:ok, buyer} = Partners.register_buyer(name)
-    {:ok, _price} = Partners.schedule_price(buyer.id, Decimal.new(eur_per_point), now, now)
+    {:ok, _price} = Partners.schedule_price(buyer.id, Decimal.new(eur_per_point), :immediately)
   end
 
   for membership_number <- ["MEMBER0001", "MEMBER0002"] do

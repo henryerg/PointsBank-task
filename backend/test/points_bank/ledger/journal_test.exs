@@ -29,6 +29,14 @@ defmodule PointsBank.Ledger.JournalTest do
       assert Journal.new(:gift, points(100)) == {:error, :invalid_kind}
     end
 
+    test "requires reversals, and only them, to reference a journal" do
+      assert {:ok, %Journal{reverses_journal_id: "award"}} =
+               Journal.new(:reversal, points(100), "award")
+
+      assert Journal.new(:reversal, points(100)) == {:error, :invalid_reference}
+      assert Journal.new(:award, points(100), "award") == {:error, :invalid_reference}
+    end
+
     test "does not let one unit make up for the other" do
       [eur_debit, _eur_credit] = eur(@buyer_prepaid, @member_obligation, 100)
       [_points_debit, points_credit] = points(100)

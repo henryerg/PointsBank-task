@@ -1,12 +1,18 @@
 defmodule PointsBank.Fixtures do
   @moduledoc """
-  Domain data for tests, created through the public context functions.
+  Domain data for tests, created through the public context functions unless noted.
   """
 
   use Boundary, top_level?: true, check: [in: false, out: false]
 
-  alias PointsBank.{Ledger, Membership, Partners, Repo}
-  alias PointsBank.Ledger.{Journal, MonetaryAmount, PointsQuantity, Posting}
+  alias PointsBank.{Issuance, Ledger, Membership, Partners, Repo}
+  alias PointsBank.Issuance.Exchange
+  alias PointsBank.Ledger.{MonetaryAmount, PointsQuantity}
+  alias PointsBank.Partners.PriceRecord
+
+  @long_ago ~U[2020-01-01 00:00:00.000000Z]
+
+  def unique_key, do: Ecto.UUID.generate()
 
   def buyer_fixture(name \\ "Alpine Hotels") do
     {:ok, buyer} = Partners.register_buyer(name)
@@ -22,29 +28,61 @@ defmodule PointsBank.Fixtures do
     "M" <> String.pad_leading("#{System.unique_integer([:positive])}", 9, "0")
   end
 
-  @doc "Posts the journal of an award: value and points move from the buyer to the member."
-  def post_award(buyer, member, cents, points),
-    do: post_exchange(:award, buyer, member, cents, points)
-
-  @doc "Posts the journal of a reversal, the mirror image of an award."
-  def post_reversal(buyer, member, cents, points),
-    do: post_exchange(:reversal, buyer, member, cents, points)
-
-  defp post_exchange(kind, buyer, member, cents, points) do
-    {:ok, prepaid} = Ledger.fetch_buyer_account(buyer.id)
-    {:ok, member_points} = Ledger.fetch_member_account(member.id)
-    obligation = Ledger.programme_account(:member_obligation)
-    issued = Ledger.programme_account(:points_issued)
-    {:ok, amount} = MonetaryAmount.new(cents)
-    {:ok, quantity} = PointsQuantity.new(points)
-
-    {:ok, eur} = transfer(kind, prepaid, obligation, amount)
-    {:ok, points} = transfer(kind, issued, member_points, quantity)
-    {:ok, journal} = Journal.new(kind, eur ++ points)
-
-    Repo.transact(fn -> Ledger.post(journal) end)
+  @doc "Inserts a price directly, because prices cannot be scheduled for the past."
+  def price_fixture(buyer, eur_per_point, effective_from \\ @long_ago) do
+    Repo.insert!(%PriceRecord{
+      id: Ecto.UUID.generate(),
+      buyer_id: buyer.id,
+      eur_per_point: Decimal.new(eur_per_point),
+      effective_from: effective_from
+    })
   end
 
-  defp transfer(:award, from, to, amount), do: Posting.transfer(from, to, amount)
-  defp transfer(:reversal, from, to, amount), do: Posting.transfer(to, from, amount)
+  @doc "A buyer that has a price and a prepaid balance."
+  def funded_buyer_fixture(eur_per_point, balance_cents) do
+    buyer = buyer_fixture()
+    price_fixture(buyer, eur_per_point)
+    {:ok, _top_up} = top_up(buyer, balance_cents)
+    buyer
+  end
+
+  def top_up(buyer, amount_cents), do: Ledger.top_up(buyer.id, amount_cents, unique_key())
+
+  def award(buyer, member, points, key \\ unique_key()) do
+    Issuance.award_points(buyer.id, %{
+      membership_number: member.membership_number,
+      points: points,
+      idempotency_key: key
+    })
+  end
+
+  def award_fixture(buyer, member, points) do
+    {:ok, award} = award(buyer, member, points)
+    award
+  end
+
+  def reverse(award, points, key \\ unique_key()) do
+    Issuance.reverse_award(award.buyer_id, award.id, %{points: points, idempotency_key: key})
+  end
+
+  @doc "Posts only the journal of an award with a given cost, without an award record."
+  def post_award(buyer, member, cents, points) do
+    Repo.transact(fn ->
+      {:ok, buyer_prepaid} = Ledger.fetch_buyer_account(buyer.id)
+      {:ok, member_points} = Ledger.fetch_member_account(member.id)
+
+      accounts = %Exchange{
+        buyer_prepaid: buyer_prepaid,
+        member_obligation: Ledger.programme_account(:member_obligation),
+        points_issued: Ledger.programme_account(:points_issued),
+        member_points: member_points
+      }
+
+      {:ok, amount} = MonetaryAmount.new(cents)
+      {:ok, quantity} = PointsQuantity.new(points)
+      {:ok, journal} = Exchange.award_journal(accounts, amount, quantity)
+
+      Ledger.post(journal, Ledger.lock_accounts([buyer_prepaid, member_points]))
+    end)
+  end
 end

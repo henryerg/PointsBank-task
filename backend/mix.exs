@@ -55,7 +55,7 @@ defmodule PointsBank.MixProject do
         "compile --warnings-as-errors",
         "deps.unlock --check-unused",
         "format --check-formatted",
-        "test"
+        "test --warnings-as-errors"
       ]
     ]
   end

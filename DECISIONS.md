@@ -46,18 +46,43 @@ a statement for any other period is possible and does not notify.
 
 ### What does an idempotency key cover?
 
-**Decision:** one buyer's successful operation. Failures are not stored.
+**Decision:** one buyer, one operation, and only if it succeeded. Failures are not stored.
 **Alternative:** store failures too.
 **Why:** a buyer rejected for insufficient balance should be able to top up and retry
 the same request.
 
+### Is the idempotency key optional?
+
+**Decision:** no. Every `POST` requires one.
+**Alternative:** accept requests without a key.
+**Why:** without a key, a client that gets no answer cannot find out whether it was charged.
+Requiring it later would break clients.
+
+### What does a repeated request return?
+
+**Decision:** the original result, read back from the immutable records. The key stores only
+the ID of the record.
+**Alternative:** store a copy of the response.
+**Why:** a copy would be a second version of financial data. This also means that responses
+to `POST` cannot contain anything that changes later, such as an award's remaining points.
+
 ### How are fractional cents rounded?
 
-**Decision:** half to even, once per award. Refunds will be allocated cumulatively.
+**Decision:** half to even, once per award. Refunds are allocated cumulatively.
 **Alternative:** half up, or rounding each refund separately.
 **Why:** half up resolves every tie in the programme's favour, which adds up over many
 awards. Separate rounding could refund more or less than the award cost.
 **Cost:** a buyer checking by hand may expect 0.5 cents to become 1.
+
+### Can an award be free?
+
+**Decision:** yes, if its cost rounds to zero cents.
+**Alternatives:** charge at least one cent, set a minimum number of points, or carry
+fractions over to the next award.
+**Why:** charging a cent would contradict the agreed price, and carrying fractions over
+would make the cost of an award depend on others. The brief sets no minimum.
+**Cost:** a buyer whose price is below one cent per point can split awards to pay less. This
+needs a commercial rule, such as a minimum award, before real use.
 
 ### How are buyers, members and prices created?
 
@@ -98,6 +123,21 @@ database user.
 Privileges would need a second database user and cannot express balancing.
 **Cost:** SQL that has to be tested separately, in `database_constraints_test.exs`.
 
+### Awards do not store points or money
+
+**Decision:** an award refers to its journal, and its amounts are read from there. The price
+is stored with the award, because the ledger does not know prices.
+**Alternative:** store points and cost with the award as well.
+**Why:** there is no second figure that could differ from the ledger.
+**Cost:** listing awards needs a query for their journals.
+
+### Reversal journals reference the journal they reverse
+
+**Decision:** a trigger compares all reversals of a journal with the original.
+**Alternative:** rely on the lock and the check in Issuance.
+**Why:** the check in the database also holds for simultaneous transactions and for code that
+forgets the lock. It could not be a simple constraint, because it involves several rows.
+
 ### Ledger does not reference buyers or members
 
 **Decision:** `ledger_accounts.owner_id` has no foreign key.
@@ -132,6 +172,27 @@ installed yet.
 **Why:** each addition will appear in the commit that needs it.
 
 ## Changes of direction
+
+### Posting: from one step to lock, decide, post
+
+`Ledger.post/1`, committed in `0bcb435`, locked the accounts and read the time itself. An
+award needs that time earlier, to choose its price, and needs the balance to check funds.
+Reading them separately would have allowed the price and the journal to have different
+times. Locking is now a step of its own that returns both, and posting requires its result.
+This changed in the commit that adds awards.
+
+### Price changes: from an accepted race to a lock
+
+In `0bcb435` a price could commit just after an award made at the same moment with the
+previous one, which was documented as acceptable. Scheduling a price now takes the buyer's
+lock, so an award's price can always be verified from its timestamp. This changed in the
+same commit.
+
+### Reversed points: from a counter on the award to the ledger
+
+The design in `9cb5830` had a check on the award for its reversed points, which needs a
+counter that changes. Awards are now immutable, and a trigger on the journals enforces the
+limit.
 
 ### Rounding: from half up to half even
 

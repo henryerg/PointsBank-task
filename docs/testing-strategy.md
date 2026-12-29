@@ -10,7 +10,11 @@ so it is used for real and never mocked.
 | `ledger/posting_test.exs`, `ledger/journal_test.exs` | Amounts, directions, units and balancing in each book; property-based |
 | `partners/price_test.exs` | Exact half-even cost, compared with integer arithmetic; property-based |
 | `partners_test.exs`, `membership_test.exs` | Price in force, scheduling rules, membership numbers |
-| `ledger_test.exs` | Top-ups, posting, rollback, and stored balances against postings; property-based |
+| `ledger_test.exs` | Top-ups, posting, rollback, and stored balances against postings |
+| `idempotency_test.exs` | Keys, fingerprints, replays, conflicts and released keys |
+| `issuance/award_test.exs` | Funds, refund allocation and journals, without a database; property-based |
+| `issuance_test.exs` | Awards, reversals, replays, rollback and paging; conservation of the total owed, property-based |
+| `issuance/concurrency_test.exs` | Overspending, over-reversal, duplicate requests, deadlocks and price changes, with separate connections |
 | `ledger/database_constraints_test.exs` | What PostgreSQL rejects when the domain is bypassed |
 | `ledger/concurrency_test.exs` | Locking, with separate connections |
 | `*_controller*_test.exs` | Status codes and bodies of the API |
@@ -24,9 +28,7 @@ The commands are in the [README](../README.md#tests-and-checks).
 
 | Kind | Covers | How |
 |---|---|---|
-| Domain | Refund allocation | ExUnit without a database, and StreamData |
 | API | Status codes, validation, error responses | `ConnCase` |
-| Concurrency | Simultaneous awards, reversals and retries | `CommittedCase`, see below |
 | Jobs | Reconciliation drift, notification retries | `Oban.Testing` and a Mox notifier |
 | Frontend | Domain model, mapping, form and error states | Vitest and React Testing Library with a fake API adapter |
 

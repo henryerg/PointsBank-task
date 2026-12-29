@@ -1,8 +1,11 @@
 defmodule PointsBankWeb.ErrorJSON do
   @moduledoc """
-  The body of every error response: a stable `code` for programs and a `message` for
-  people.
+  The body of every error response: a stable `code` for programs, a `message` for
+  people, and `details` for errors that have figures to report.
   """
+
+  def render("error.json", %{code: code, message: message, details: details}),
+    do: %{error: %{code: code, message: message, details: details}}
 
   def render("error.json", %{code: code, message: message}), do: body(code, message)
 

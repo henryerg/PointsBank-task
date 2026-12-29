@@ -37,8 +37,8 @@ defmodule PointsBank.Partners.PriceTest do
 
     test "is rejected when it exceeds the safe range" do
       assert cost("0.01", @max) == {:ok, %MonetaryAmount{cents: @max}}
-      assert cost("0.02", @max) == {:error, :invalid_amount}
-      assert cost("9999.99999999", @max) == {:error, :invalid_amount}
+      assert cost("0.02", @max) == {:error, :cost_out_of_range}
+      assert cost("9999.99999999", @max) == {:error, :cost_out_of_range}
     end
 
     property "matches half-even rounding done with integers only" do
@@ -55,7 +55,7 @@ defmodule PointsBank.Partners.PriceTest do
         if expected <= @max do
           assert {:ok, %MonetaryAmount{cents: ^expected}} = cost(rate, points)
         else
-          assert cost(rate, points) == {:error, :invalid_amount}
+          assert cost(rate, points) == {:error, :cost_out_of_range}
         end
       end
     end

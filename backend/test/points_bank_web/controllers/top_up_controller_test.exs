@@ -59,6 +59,7 @@ defmodule PointsBankWeb.TopUpControllerTest do
   defp post_json(conn, path, body) do
     conn
     |> put_req_header("content-type", "application/json")
+    |> put_req_header("idempotency-key", unique_key())
     |> post(path, Jason.encode!(body))
   end
 end

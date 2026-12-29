@@ -2,6 +2,8 @@ defmodule PointsBank.Ledger.Journal do
   @moduledoc """
   One financial event: a set of postings whose debits equal their credits in EUR
   and, separately, in points.
+
+  A reversal names the journal it reverses. No other kind does.
   """
 
   alias PointsBank.Ledger.{Account, Posting}
@@ -9,22 +11,32 @@ defmodule PointsBank.Ledger.Journal do
   @kinds [:top_up, :award, :reversal]
 
   @enforce_keys [:kind, :postings]
-  defstruct [:kind, :postings]
+  defstruct [:kind, :postings, :reverses_journal_id]
 
   @type kind :: :top_up | :award | :reversal
-  @type t :: %__MODULE__{kind: kind(), postings: [Posting.t(), ...]}
-  @type error :: :invalid_kind | :no_postings | {:unbalanced, Account.unit()}
+  @type t :: %__MODULE__{
+          kind: kind(),
+          postings: [Posting.t(), ...],
+          reverses_journal_id: Ecto.UUID.t() | nil
+        }
+  @type error ::
+          :invalid_kind | :invalid_reference | :no_postings | {:unbalanced, Account.unit()}
 
   @spec kinds() :: [kind()]
   def kinds, do: @kinds
 
-  @spec new(kind(), [Posting.t()]) :: {:ok, t()} | {:error, error()}
-  def new(kind, _postings) when kind not in @kinds, do: {:error, :invalid_kind}
-  def new(_kind, []), do: {:error, :no_postings}
+  @spec new(kind(), [Posting.t()], Ecto.UUID.t() | nil) :: {:ok, t()} | {:error, error()}
+  def new(kind, postings, reverses_journal_id \\ nil)
 
-  def new(kind, postings) do
+  def new(kind, _postings, _reverses) when kind not in @kinds, do: {:error, :invalid_kind}
+  def new(_kind, [], _reverses), do: {:error, :no_postings}
+
+  def new(kind, _postings, reverses) when kind == :reversal == is_nil(reverses),
+    do: {:error, :invalid_reference}
+
+  def new(kind, postings, reverses) do
     case unbalanced_unit(postings) do
-      nil -> {:ok, %__MODULE__{kind: kind, postings: postings}}
+      nil -> {:ok, %__MODULE__{kind: kind, postings: postings, reverses_journal_id: reverses}}
       unit -> {:error, {:unbalanced, unit}}
     end
   end

@@ -2,8 +2,8 @@
 
 The financial model and the rules that hold across contexts.
 
-**Status:** prices, the ledger, top-ups and balances are implemented. Awards, reversals,
-idempotency and statements are designed here and marked *planned*.
+**Status:** everything here is implemented except what is marked *planned*, which
+concerns statements.
 
 ## Language
 
@@ -34,8 +34,7 @@ EUR and points are separate books. Each journal balances in each book on its own
 ## Postings
 
 `C` is the award's cost in cents and `P` its points. `r` is a refund in cents and `p`
-the points reversed. Only top-ups have an application workflow so far; tests post the
-other journals directly.
+the points reversed.
 
 | Event | EUR book | Points book |
 |---|---|---|
@@ -67,7 +66,8 @@ other journals directly.
   product needs at most 31 digits and `Decimal` keeps 34, so only the final step rounds.
 - Half to even means that 0.5 cents becomes 0 and 1.5 becomes 2. Over many awards, ties do
   not favour either side.
-- *Planned:* `refund = round_half_even(C × cumulative points reversed / P) − already refunded`.
+- `refund = round_half_even(C × cumulative points reversed / P) − already refunded`,
+  calculated with integers. It does not involve the price, so a later price cannot affect it.
 - Floats are never used. A float amount or price is rejected.
 
 Rounding the cumulative refund prevents differences from adding up. For an award of 3
@@ -82,6 +82,10 @@ points costing 100 cents, reversed one point at a time:
 If an award cost or a refund rounds to zero cents, the journal has no EUR postings and
 its points postings are still written. A top-up of zero is rejected.
 
+**Consequence:** each award is rounded on its own, so a buyer can split a large award into
+many that cost nothing. At 0.004 EUR per point, 1,000 awards of 1 point are free, while one
+award of 1,000 points costs 4 EUR. See `DECISIONS.md`.
+
 ## Prices and time
 
 Prices are append-only rows with an `effective_from`. The one in force is the latest
@@ -93,53 +97,101 @@ effective at or before the moment in question, so prices cannot overlap.
 | Second price for the same moment | `price_already_scheduled`, even if the price is equal |
 | Price effective before now | `effective_in_past`, because awards may have used the earlier one |
 
-A price scheduled for this very moment can commit just after an award that used the
-previous one. The price stored with the award decides.
+Scheduling a price takes the same lock as an award of that buyer. An award before it is
+dated earlier than the new price, and one after it sees the new price, so the price of an
+award is always the one in force at `awarded_at`.
 
-- *Planned:* the award and its journal both store the price used.
-- Periods are UTC and half-open: `[from, to)`.
-- A reversal belongs to the period in which it happens, not to that of the award.
+An award stores the ID and the exact value of its price.
+
+- *Planned:* periods are UTC and half-open: `[from, to)`.
+- *Planned:* a reversal belongs to the period in which it happens, not to that of the award.
 
 ## Balances
 
 Each buyer and member account has a stored balance in `ledger_account_balances`, updated
-in the same transaction as its postings. The postings are the source of truth and the stored balance is derived
-from them. It provides a row to lock, a constraint against negative balances, and
+in the same transaction as its postings. The postings are the source of truth and the
+stored balance is derived from them. It provides a row to lock, a constraint against negative balances, and
 something for the nightly reconciliation to check. Statements read only postings.
 
 `Ledger.list_balance_discrepancies/0` returns every stored balance that is missing or
-differs from its postings. The planned nightly job will report its result.
+differs from its postings. The *planned* nightly job will report its result.
 `Ledger.rebuild_balances/0` recomputes all of them.
 
 The other accounts have no stored balance: every award would have to lock the same row.
 
-## Locking
+## Awards and reversals
 
-Every operation acquires locks in this order:
+The `awards` and `reversals` tables contain no points and no money. They say who was
+involved, which price applied and which journal recorded it. Points, costs and refunds are
+read from that journal, so they cannot disagree with the ledger. Neither table is ever
+updated: what remains of an award is calculated from its reversals.
 
-1. Idempotency key (*planned*)
-2. Award, for reversals only (*planned*)
-3. Stored balance of the buyer account
-4. Stored balance of the member account
+A reversal names only the award. Its buyer, member and cost are those of the award.
 
-A journal takes its timestamp from the database clock after these locks are held, so a
-buyer's journals are dated in the order in which they changed the balance. *Planned:* a
-statement takes a shared lock on the buyer's stored balance before reading. It
-therefore waits for any operation in progress, and no journal can later appear in a
-period that has already been reported.
+## Transactions and locking
+
+Top-ups, awards, reversals and price changes are each one transaction, at PostgreSQL's
+default isolation level, *read committed*. At this level every query sees what was
+committed before the query began, so a value read after waiting for a lock is current.
+Values that a decision depends on are read only after the lock that protects them.
+
+Locks are acquired in this order:
+
+| Order | Lock | Top-up | Award | Reversal | Price change |
+|---|---|---|---|---|---|
+| 1 | Idempotency key | yes | yes | yes | |
+| 2 | Award | | | yes | |
+| 3 | Stored balance of the buyer account | yes | yes | yes | yes |
+| 4 | Stored balance of the member account | | yes | yes | |
+
+`Ledger.lock_accounts/1` takes 3 and 4 in one query. It then reads the database clock, and
+that one time is used for choosing the price, for the award and for the journal. A buyer's
+journals are therefore dated in the order in which they changed the balance.
+
+- **Deadlocks:** two operations can only wait for each other if they take the same locks in
+  a different order, which this rules out. If PostgreSQL ever reported one, the
+  transaction would be rolled back and the request could be repeated with the same key.
+- **Overspending:** operations of one buyer take turns, so each sees the balance left by
+  the previous one.
+- **Over-reversal:** reversals of one award take turns. The buyer lock already ensures
+  this. The award lock states the rule where it belongs and does not rely on that.
+- **Lost updates:** stored balances are changed by adding to them, not by replacing them.
+- **Contention:** different buyers wait for each other only while awarding to the same
+  member. The programme's own accounts are never locked.
+- *Planned:* a statement takes a shared lock on the buyer's stored balance before reading,
+  so that no journal can later appear in a period that has already been reported.
+
+`Ledger.rebuild_balances/0` is the exception: it locks the whole balance table. It is meant
+for repairs.
 
 ## Idempotency
 
-*Planned.* **Until it exists, a repeated top-up request is recorded twice.**
+A key belongs to one buyer and one operation: top-up, award or reversal. The first step of
+the transaction inserts the key with a fingerprint of the request and the ID that the new
+record will have. All of it commits together, so an existing key always belongs to an
+operation that succeeded.
 
-Keys are unique per buyer and stored with a fingerprint of the request, in the same
-transaction as the operation.
+The fingerprint is a SHA-256 of the validated request: the buyer, the operation, and
+
+| Operation | Fields |
+|---|---|
+| Top-up | `amount_cents` |
+| Award | `membership_number` in its canonical form, `points` |
+| Reversal | `award_id`, `points` |
 
 | Situation | Result |
 |---|---|
-| Same key, same payload | The original result, with no new journal |
-| Same key, different payload | Conflict |
-| The first attempt failed | The key is free, for example to retry after a top-up |
+| Same key, same request | The original result, read from the stored record. Nothing is written |
+| Same key, different request | `idempotency_conflict` |
+| Same key while the first request is running | Waits for it, then one of the two above |
+| The request was invalid | The key was never claimed and can be used again |
+| The operation was rejected, for example for insufficient balance | The key was released and can be used again |
+| The client got no answer | Repeating the request returns the result if it was committed, and performs it otherwise |
+
+The original result includes nothing that changes later. A repeated top-up returns the
+balance right after the original one, calculated from the postings.
+
+Keys do not expire.
 
 ## Who enforces what
 
@@ -153,15 +205,18 @@ rejects whatever reaches it anyway, for example from a bug or a manual query.
 | Amounts are positive and in range | `MonetaryAmount`, `PointsQuantity`, `Posting` | Check `amount_in_range` |
 | A posting has the unit of its account | `Posting.new/3` | Foreign key on account and unit |
 | An account has the unit and owner its type requires | `Account` derives the unit; only `Ledger` opens accounts | Check `type_has_its_unit_and_ownership` |
-| Balances are not negative | `Account.change_balance/2`, after locking | Check `balance_in_range` |
-| Accounts, journals, postings and prices are immutable | No function changes them | Triggers reject update, delete and truncate |
+| Balances are not negative | `Award.check_funds/2` and `Account.change_balance/2`, after locking | Check `balance_in_range` |
+| Accounts, journals, postings, prices, awards, reversals and idempotency keys are immutable | No function changes them | Triggers reject update, delete and truncate |
 | Nothing is added to a committed journal | No function does so | Trigger `journal_is_open` |
 | One price per buyer and moment | Unique index, reported as an error | Unique index |
 | New prices do not apply to the past | `Price.validate_new/2` | Not enforced |
 | Prices have at most 8 decimal places | `Price.validate_new/2` | Rounded by the column |
 | Membership numbers are unique | Unique index, reported as an error | Unique index |
-| Stored balances match the postings | `Ledger.post/1` is the only writer | Not enforced; discrepancies can be listed |
-| *Planned:* reversed points stay within the award | Issuance | Check on the award |
-| *Planned:* one outcome per idempotency key | Idempotency module | Unique index |
+| Stored balances match the postings | `Ledger.post/3` is the only writer | Not enforced; discrepancies can be listed |
+| Reversals stay within the points and cost of the award | `Award.refund/2` | Trigger `reversal_is_within_original`, also for simultaneous transactions |
+| A reversal involves the accounts of its award | `Exchange`, with the award's member | Same trigger |
+| Only awards can be reversed | Reversals reference an award | Same trigger |
+| A full reversal refunds the exact cost | `RefundAllocation` | Not enforced; only the upper limit is |
+| One outcome per idempotency key | `Idempotency.claim/1` | Primary key |
 
 The triggers do not stop a database superuser, who can disable them.

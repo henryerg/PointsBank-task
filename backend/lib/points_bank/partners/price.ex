@@ -42,14 +42,16 @@ defmodule PointsBank.Partners.Price do
   The product is exact: it needs at most 31 digits and `Decimal` keeps 34. The cost is
   zero when it is half a cent or less.
   """
-  @spec cost(t(), PointsQuantity.t()) :: {:ok, MonetaryAmount.t()} | {:error, :invalid_amount}
+  @spec cost(t(), PointsQuantity.t()) :: {:ok, MonetaryAmount.t()} | {:error, :cost_out_of_range}
   def cost(%__MODULE__{eur_per_point: eur_per_point}, %PointsQuantity{points: points}) do
-    eur_per_point
-    |> Decimal.mult(points)
-    |> Decimal.mult(@cents_per_eur)
-    |> Decimal.round(0, :half_even)
-    |> Decimal.to_integer()
-    |> MonetaryAmount.new()
+    cents =
+      eur_per_point
+      |> Decimal.mult(points)
+      |> Decimal.mult(@cents_per_eur)
+      |> Decimal.round(0, :half_even)
+      |> Decimal.to_integer()
+
+    with {:error, :invalid_amount} <- MonetaryAmount.new(cents), do: {:error, :cost_out_of_range}
   end
 
   defp valid_rate?(%Decimal{coef: coefficient} = rate) when is_integer(coefficient) do

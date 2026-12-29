@@ -2,11 +2,14 @@ defmodule PointsBankWeb.TopUpController do
   use PointsBankWeb, :controller
 
   alias PointsBank.Ledger
+  alias PointsBankWeb.IdempotencyKey
 
   action_fallback PointsBankWeb.FallbackController
 
   def create(conn, %{"buyer_id" => buyer_id} = params) do
-    with {:ok, top_up} <- Ledger.top_up(buyer_id, params["amount_cents"]) do
+    idempotency_key = IdempotencyKey.from_header(conn)
+
+    with {:ok, top_up} <- Ledger.top_up(buyer_id, params["amount_cents"], idempotency_key) do
       conn
       |> put_status(:created)
       |> json(%{

@@ -3,17 +3,16 @@
 PointsBank is a modular monolith. The domain is divided into bounded contexts,
 written as Phoenix contexts, and the web layer only delivers them over HTTP.
 
-**Status:** Ledger, Partners and Membership are implemented. Issuance and Reporting are
-designed here and not implemented.
+**Status:** all contexts are implemented except Reporting, which is designed here.
 
 ## Contexts
 
 | Context | Owns | Public functions |
 |---|---|---|
-| Ledger | Accounts, journals, postings, balances, top-ups | `top_up`, `post`, `prepaid_balance`, `points_balance`, `list_balance_discrepancies`, `rebuild_balances`, and functions to open and fetch accounts |
+| Ledger | Accounts, journals, postings, balances, top-ups | `top_up`, `lock_accounts`, `post`, `movements`, `prepaid_balance`, `points_balance`, `list_balance_discrepancies`, `rebuild_balances`, and functions to open and fetch accounts |
 | Partners | Buyers and their price schedules | `register_buyer`, `schedule_price`, `price_in_force` |
-| Membership | Members and membership numbers | `enroll_member`, `resolve` |
-| Issuance | Awards and reversals | *Planned:* `award_points`, `reverse_award`, `award_details` |
+| Membership | Members and membership numbers | `enroll_member`, `resolve`, `membership_numbers` |
+| Issuance | Awards and reversals | `award_points`, `reverse_award`, `list_awards` |
 | Reporting | Statements, reconciliation, notifications | *Planned:* `statement`, `reconcile` |
 
 ### Why the boundaries fall here
@@ -39,6 +38,8 @@ Membership    ──> Ledger
 Ledger        ──> no other context
 ```
 
+`Idempotency` is a small shared module, not a context. Ledger and Issuance use it.
+
 Partners and Membership depend on Ledger because registering a buyer or enrolling a
 member opens its account. An unknown buyer therefore has no account, and Ledger can
 reject a top-up without knowing about buyers.
@@ -58,7 +59,7 @@ the web layer cannot query the database.
 
 | Layer | Contents | May use |
 |---|---|---|
-| Functional core | Journal balancing, cost and validity of prices, refund allocation (*planned*) | Plain data and `Decimal` |
+| Functional core | Journal balancing, cost and validity of prices, sufficient funds, refund allocation | Plain data and `Decimal` |
 | Imperative shell | The context module: transactions, locks, side effects | Core, persistence, public functions of allowed contexts |
 | Persistence | Private Ecto schemas and queries | `PointsBank.Repo` |
 
@@ -75,13 +76,16 @@ The context that owns the use case opens the transaction: Issuance for awards an
 reversals, Ledger for top-ups. `Ledger.post` joins the caller's transaction and is
 the only code that writes journals; it raises if there is no transaction. No network call happens inside a transaction.
 
-*Planned:* idempotency is a small shared module, not a context. It claims the key inside the
-transaction of the operation it protects.
+An operation claims its idempotency key inside its own transaction. The order of locks and
+the reasons for it are in [domain-invariants.md](domain-invariants.md#transactions-and-locking).
+
+Issuance reads the points and cost of awards from Ledger instead of storing them. Ledger
+does not know what an award is; it reports what a journal moved.
 
 ## HTTP errors
 
-Every error has the same body, `{"error": {"code": ..., "message": ...}}`. Contexts return
-`{:error, reason}`, and `FallbackController` maps each reason to a status and message.
+Every error has the same body, `{"error": {"code": ..., "message": ...}}`, and some add
+`details`. Contexts return `{:error, reason}` or `{:error, {reason, details}}`, and `FallbackController` maps each reason to a status and message.
 
 ## External dependencies
 

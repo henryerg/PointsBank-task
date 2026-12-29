@@ -9,6 +9,18 @@ defmodule PointsBank.Ledger.Store do
   alias PointsBank.Ledger.Schemas.{AccountRecord, BalanceRecord, JournalRecord, PostingRecord}
   alias PointsBank.Repo
 
+  # Buyer and member accounts are liabilities, so credits increase their balance.
+  defmacrop credit_balance(posting) do
+    quote do
+      fragment(
+        "coalesce(sum(CASE ? WHEN 'credit' THEN ? ELSE -? END), 0)::bigint",
+        unquote(posting).direction,
+        unquote(posting).amount,
+        unquote(posting).amount
+      )
+    end
+  end
+
   @spec insert_owned_account(Account.t()) :: :ok | {:error, :account_already_open}
   def insert_owned_account(%Account{} = account) do
     record = %AccountRecord{
@@ -86,9 +98,14 @@ defmodule PointsBank.Ledger.Store do
     time
   end
 
-  @spec insert_journal(Journal.t(), DateTime.t()) :: Ecto.UUID.t()
-  def insert_journal(%Journal{} = journal, occurred_at) do
-    %{id: journal_id} = Repo.insert!(%JournalRecord{kind: journal.kind, occurred_at: occurred_at})
+  @spec insert_journal(Ecto.UUID.t(), Journal.t(), DateTime.t()) :: :ok
+  def insert_journal(journal_id, %Journal{} = journal, occurred_at) do
+    Repo.insert!(%JournalRecord{
+      id: journal_id,
+      kind: journal.kind,
+      occurred_at: occurred_at,
+      reverses_journal_id: journal.reverses_journal_id
+    })
 
     postings =
       for posting <- journal.postings do
@@ -102,19 +119,73 @@ defmodule PointsBank.Ledger.Store do
       end
 
     Repo.insert_all(PostingRecord, postings)
-    journal_id
+    :ok
   end
 
-  @spec update_balances(%{Ecto.UUID.t() => non_neg_integer()}) :: :ok
-  def update_balances(balances) do
-    for {account_id, balance} <- balances do
+  @doc """
+  Adds a change to each stored balance.
+
+  Adding, not replacing, means that an update cannot be lost even if a caller fails to
+  lock the balances first.
+  """
+  @spec change_balances(%{Ecto.UUID.t() => integer()}) :: :ok
+  def change_balances(changes) do
+    for {account_id, change} <- changes do
       {1, _} =
         BalanceRecord
         |> where(account_id: ^account_id)
-        |> Repo.update_all(set: [balance: balance])
+        |> Repo.update_all(inc: [balance: change])
     end
 
     :ok
+  end
+
+  @doc "The time of each journal and the cents and points it moved."
+  @spec list_movements([Ecto.UUID.t()]) :: [
+          %{
+            journal_id: Ecto.UUID.t(),
+            occurred_at: DateTime.t(),
+            cents: non_neg_integer(),
+            points: non_neg_integer()
+          }
+        ]
+  def list_movements(journal_ids) do
+    # Debits equal credits, so the debits alone are what the journal moved.
+    Repo.all(
+      from journal in JournalRecord,
+        join: posting in PostingRecord,
+        on: posting.journal_id == journal.id and posting.direction == :debit,
+        where: journal.id in ^journal_ids,
+        group_by: journal.id,
+        select: %{
+          journal_id: journal.id,
+          occurred_at: journal.occurred_at,
+          cents:
+            posting.amount
+            |> sum()
+            |> filter(posting.unit == :eur_cents)
+            |> coalesce(0)
+            |> type(:integer),
+          points:
+            posting.amount
+            |> sum()
+            |> filter(posting.unit == :points)
+            |> coalesce(0)
+            |> type(:integer)
+        }
+    )
+  end
+
+  @doc "An account's balance at a moment in the past, from its postings."
+  @spec balance_at(Account.t(), DateTime.t()) :: non_neg_integer()
+  def balance_at(%Account{id: account_id}, at) do
+    Repo.one!(
+      from posting in PostingRecord,
+        join: journal in JournalRecord,
+        on: journal.id == posting.journal_id,
+        where: posting.account_id == ^account_id and journal.occurred_at <= ^at,
+        select: credit_balance(posting)
+    )
   end
 
   @doc "Accounts whose stored balance is missing or differs from their postings."
@@ -155,23 +226,13 @@ defmodule PointsBank.Ledger.Store do
     :ok
   end
 
-  # Buyer and member accounts are liabilities, so credits increase their balance.
   defp derived_balances do
     from account in AccountRecord,
       left_join: posting in PostingRecord,
       on: posting.account_id == account.id,
       where: not is_nil(account.owner_id),
       group_by: account.id,
-      select: %{
-        account_id: account.id,
-        balance:
-          fragment(
-            "coalesce(sum(CASE ? WHEN 'credit' THEN ? ELSE -? END), 0)::bigint",
-            posting.direction,
-            posting.amount,
-            posting.amount
-          )
-      }
+      select: %{account_id: account.id, balance: credit_balance(posting)}
   end
 
   defp to_account(%AccountRecord{} = record) do

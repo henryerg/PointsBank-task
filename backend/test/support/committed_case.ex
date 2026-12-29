@@ -17,6 +17,7 @@ defmodule PointsBank.CommittedCase do
     quote do
       import PointsBank.CommittedCase
       import PointsBank.Fixtures
+      import PointsBank.LedgerAssertions
 
       alias PointsBank.Repo
     end
@@ -40,8 +41,8 @@ defmodule PointsBank.CommittedCase do
       # Disables the append-only triggers for this transaction only.
       Repo.query!("SET LOCAL session_replication_role = replica")
 
-      for table <- ~w(ledger_postings ledger_journals ledger_account_balances
-                      buyer_prices buyers members) do
+      for table <- ~w(idempotency_keys reversals awards ledger_postings ledger_journals
+                      ledger_account_balances buyer_prices buyers members) do
         Repo.query!("DELETE FROM #{table}")
       end
 

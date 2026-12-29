@@ -26,22 +26,30 @@ defmodule PointsBank.Partners do
   @doc """
   Adds a price that applies from `effective_from` until the buyer's next price.
 
-  A price for a moment before `now` is rejected, because awards may already have used
+  A price for a moment in the past is rejected, because awards may already have used
   the earlier one. So is a second price for the same moment.
   """
-  @spec schedule_price(Ecto.UUID.t(), Decimal.t(), DateTime.t(), DateTime.t()) ::
+  @spec schedule_price(Ecto.UUID.t(), Decimal.t(), DateTime.t() | :immediately) ::
           {:ok, Price.t()}
           | {:error,
              :invalid_price | :effective_in_past | :price_already_scheduled | :buyer_not_found}
-  def schedule_price(buyer_id, eur_per_point, effective_from, now \\ DateTime.utc_now()) do
-    price = %Price{
-      id: Ecto.UUID.generate(),
-      buyer_id: buyer_id,
-      eur_per_point: eur_per_point,
-      effective_from: to_utc_microseconds(effective_from)
-    }
+  def schedule_price(buyer_id, eur_per_point, effective_from) do
+    Repo.transact(fn ->
+      with {:ok, account} <- Ledger.fetch_buyer_account(buyer_id) do
+        # Awards take the same lock. Those before it are dated before `now`, and those
+        # after it see this price, so none can use the wrong one.
+        %{locked_at: now} = Ledger.lock_accounts([account])
 
-    with :ok <- Price.validate_new(price, now), do: insert_price(price)
+        price = %Price{
+          id: Ecto.UUID.generate(),
+          buyer_id: account.owner_id,
+          eur_per_point: eur_per_point,
+          effective_from: effective_time(effective_from, now)
+        }
+
+        with :ok <- Price.validate_new(price, now), do: insert_price(price)
+      end
+    end)
   end
 
   @doc """
@@ -72,14 +80,15 @@ defmodule PointsBank.Partners do
       |> Ecto.Changeset.unique_constraint(:effective_from,
         name: :buyer_prices_buyer_id_effective_from_index
       )
-      |> Ecto.Changeset.foreign_key_constraint(:buyer_id)
 
     case Repo.insert(changeset) do
       {:ok, _record} -> {:ok, price}
-      {:error, %{errors: [effective_from: _]}} -> {:error, :price_already_scheduled}
-      {:error, %{errors: [buyer_id: _]}} -> {:error, :buyer_not_found}
+      {:error, _changeset} -> {:error, :price_already_scheduled}
     end
   end
+
+  defp effective_time(:immediately, now), do: now
+  defp effective_time(%DateTime{} = effective_from, _now), do: to_utc_microseconds(effective_from)
 
   # The database column requires UTC with microseconds.
   defp to_utc_microseconds(datetime) do
