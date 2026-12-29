@@ -5,8 +5,11 @@
 alias PointsBank.{Membership, Partners, Repo}
 
 if Repo.aggregate("buyers", :count) == 0 do
-  for {name, eur_per_point} <- [{"Alpine Hotels", "0.0085"}, {"City Retail", "0.012345"}] do
-    {:ok, buyer} = Partners.register_buyer(name)
+  for {name, email, eur_per_point} <- [
+        {"Alpine Hotels", "accounts@alpine-hotels.example", "0.0085"},
+        {"City Retail", "accounts@city-retail.example", "0.012345"}
+      ] do
+    {:ok, buyer} = Partners.register_buyer(name, email)
     {:ok, _price} = Partners.schedule_price(buyer.id, Decimal.new(eur_per_point), :immediately)
   end
 

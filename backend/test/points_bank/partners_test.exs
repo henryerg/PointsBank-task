@@ -7,17 +7,38 @@ defmodule PointsBank.PartnersTest do
   @january ~U[2026-01-01 00:00:00.000000Z]
   @march ~U[2026-03-01 00:00:00.000000Z]
 
-  describe "register_buyer/1" do
+  describe "register_buyer/2" do
     test "opens an empty prepaid account" do
-      assert {:ok, buyer} = Partners.register_buyer("  Alpine Hotels ")
+      assert {:ok, buyer} = Partners.register_buyer("  Alpine Hotels ", "a@alpine.example")
       assert buyer.name == "Alpine Hotels"
       assert Ledger.prepaid_balance(buyer.id) == {:ok, 0}
     end
 
     test "requires a name" do
       for invalid <- ["", "   ", String.duplicate("a", 201), nil] do
-        assert Partners.register_buyer(invalid) == {:error, :invalid_name}
+        assert Partners.register_buyer(invalid, "a@alpine.example") == {:error, :invalid_name}
       end
+    end
+
+    test "requires an email address" do
+      for invalid <- [nil, "", "alpine", "a@", "@b", "a b@c", "a@b@c", "a@b\nBcc: c@d", "<a@b>"] do
+        assert Partners.register_buyer("Alpine", invalid) == {:error, :invalid_email}
+      end
+    end
+  end
+
+  describe "change_email/2" do
+    test "replaces the address" do
+      buyer = buyer_fixture()
+
+      assert {:ok, %{email: "new@alpine.example"} = changed} =
+               Partners.change_email(buyer.id, "new@alpine.example")
+
+      assert Partners.fetch_buyer(buyer.id) == {:ok, changed}
+      assert Partners.change_email(buyer.id, "new") == {:error, :invalid_email}
+
+      assert Partners.change_email(Ecto.UUID.generate(), "a@b.example") ==
+               {:error, :buyer_not_found}
     end
   end
 

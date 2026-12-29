@@ -15,7 +15,7 @@ defmodule PointsBank.Fixtures do
   def unique_key, do: Ecto.UUID.generate()
 
   def buyer_fixture(name \\ "Alpine Hotels") do
-    {:ok, buyer} = Partners.register_buyer(name)
+    {:ok, buyer} = Partners.register_buyer(name, "accounts@buyer.example")
     buyer
   end
 

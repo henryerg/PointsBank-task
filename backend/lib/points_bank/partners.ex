@@ -11,15 +11,35 @@ defmodule PointsBank.Partners do
   alias PointsBank.Partners.{Buyer, BuyerRecord, Price, PriceRecord}
   alias PointsBank.Repo
 
-  @doc "Registers a buyer and opens its prepaid account."
-  @spec register_buyer(term()) :: {:ok, Buyer.t()} | {:error, :invalid_name}
-  def register_buyer(name) do
-    with {:ok, buyer} <- Buyer.new(Ecto.UUID.generate(), name) do
+  @doc "Registers a buyer, with the address for its notifications, and opens its account."
+  @spec register_buyer(term(), term()) ::
+          {:ok, Buyer.t()} | {:error, :invalid_name | :invalid_email}
+  def register_buyer(name, email) do
+    with {:ok, buyer} <- Buyer.new(Ecto.UUID.generate(), name, email) do
       Repo.transact(fn ->
-        Repo.insert!(%BuyerRecord{id: buyer.id, name: buyer.name})
+        BuyerRecord |> struct!(Map.from_struct(buyer)) |> Repo.insert!()
         :ok = Ledger.open_buyer_account(buyer.id)
         {:ok, buyer}
       end)
+    end
+  end
+
+  @spec fetch_buyer(Ecto.UUID.t()) :: {:ok, Buyer.t()} | {:error, :buyer_not_found}
+  def fetch_buyer(buyer_id) do
+    case Repo.get(BuyerRecord, buyer_id) do
+      nil -> {:error, :buyer_not_found}
+      record -> {:ok, %Buyer{id: record.id, name: record.name, email: record.email}}
+    end
+  end
+
+  @doc "Changes the address for a buyer's notifications."
+  @spec change_email(Ecto.UUID.t(), term()) ::
+          {:ok, Buyer.t()} | {:error, :buyer_not_found | :invalid_email}
+  def change_email(buyer_id, email) do
+    with {:ok, buyer} <- fetch_buyer(buyer_id),
+         {:ok, buyer} <- Buyer.new(buyer.id, buyer.name, email) do
+      Repo.update_all(where(BuyerRecord, id: ^buyer.id), set: [email: buyer.email])
+      {:ok, buyer}
     end
   end
 
