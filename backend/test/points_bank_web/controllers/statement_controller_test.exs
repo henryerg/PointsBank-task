@@ -72,6 +72,9 @@ defmodule PointsBankWeb.StatementControllerTest do
           {get(conn, context.path), 422, "invalid_period"},
           {get(conn, context.path, %{from: "2026-02-01", to: "2026-01-01"}), 422,
            "invalid_period"},
+          # PostgreSQL has no timestamps this old.
+          {get(conn, context.path, %{from: "-9999-01-01", to: "-9999-02-01"}), 422,
+           "invalid_period"},
           {get(conn, unknown, context.period), 404, "buyer_not_found"},
           {post(conn, context.path, "{}"), 422, "invalid_period"},
           {post(conn, context.path, open), 422, "period_not_closed"},

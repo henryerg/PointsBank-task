@@ -36,8 +36,12 @@ defmodule PointsBank.Reporting.StatementPeriod do
   @spec closed?(t(), DateTime.t()) :: boolean()
   def closed?(%__MODULE__{} = period, at), do: not DateTime.before?(at, ends_at(period))
 
-  defp parse_date(%Date{} = date), do: {:ok, date}
-  defp parse_date(date) when is_binary(date), do: Date.from_iso8601(date)
+  # Years before 0 are valid in ISO 8601 but not in PostgreSQL.
+  defp parse_date(%Date{year: year} = date) when year >= 0, do: {:ok, date}
+
+  defp parse_date(date) when is_binary(date),
+    do: with({:ok, date} <- Date.from_iso8601(date), do: parse_date(date))
+
   defp parse_date(_date), do: :error
 
   defp midnight(date), do: DateTime.new!(date, ~T[00:00:00.000000])
