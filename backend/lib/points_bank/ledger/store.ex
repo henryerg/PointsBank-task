@@ -176,16 +176,27 @@ defmodule PointsBank.Ledger.Store do
     )
   end
 
-  @doc "An account's balance at a moment in the past, from its postings."
+  @doc "An account's balance right after everything up to a moment, from its postings."
   @spec balance_at(Account.t(), DateTime.t()) :: non_neg_integer()
-  def balance_at(%Account{id: account_id}, at) do
-    Repo.one!(
-      from posting in PostingRecord,
-        join: journal in JournalRecord,
-        on: journal.id == posting.journal_id,
-        where: posting.account_id == ^account_id and journal.occurred_at <= ^at,
-        select: credit_balance(posting)
-    )
+  def balance_at(account, at) do
+    account |> postings() |> where([journal: j], j.occurred_at <= ^at) |> sum_balance()
+  end
+
+  @doc "An account's balance right before a moment, from its postings."
+  @spec balance_before(Account.t(), DateTime.t()) :: non_neg_integer()
+  def balance_before(account, at) do
+    account |> postings() |> where([journal: j], j.occurred_at < ^at) |> sum_balance()
+  end
+
+  @spec list_top_ups(Account.t(), DateTime.t(), DateTime.t()) :: [
+          %{id: Ecto.UUID.t(), amount_cents: pos_integer(), occurred_at: DateTime.t()}
+        ]
+  def list_top_ups(account, from, to) do
+    account
+    |> postings()
+    |> where([journal: j], j.kind == :top_up and j.occurred_at >= ^from and j.occurred_at < ^to)
+    |> select([p, journal: j], %{id: j.id, amount_cents: p.amount, occurred_at: j.occurred_at})
+    |> Repo.all()
   end
 
   @doc "Accounts whose stored balance is missing or differs from their postings."
@@ -225,6 +236,16 @@ defmodule PointsBank.Ledger.Store do
 
     :ok
   end
+
+  defp postings(%Account{id: account_id}) do
+    from posting in PostingRecord,
+      join: journal in JournalRecord,
+      as: :journal,
+      on: journal.id == posting.journal_id,
+      where: posting.account_id == ^account_id
+  end
+
+  defp sum_balance(query), do: query |> select([posting], credit_balance(posting)) |> Repo.one!()
 
   defp derived_balances do
     from account in AccountRecord,

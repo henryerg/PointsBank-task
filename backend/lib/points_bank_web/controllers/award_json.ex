@@ -1,5 +1,5 @@
 defmodule PointsBankWeb.AwardJSON do
-  alias PointsBankWeb.ReversalJSON
+  alias PointsBankWeb.{PriceFormat, ReversalJSON}
 
   def index(%{awards: awards, next_cursor: next_cursor}) do
     %{data: Enum.map(awards, &with_reversals/1), next_cursor: next_cursor}
@@ -18,7 +18,7 @@ defmodule PointsBankWeb.AwardJSON do
       currency: "EUR",
       cost_cents: award.cost_cents,
       price_id: award.price_id,
-      eur_per_point: award.eur_per_point |> Decimal.normalize() |> Decimal.to_string(:normal),
+      eur_per_point: PriceFormat.to_string(award.eur_per_point),
       awarded_at: award.awarded_at
     }
   end

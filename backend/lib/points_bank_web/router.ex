@@ -16,6 +16,7 @@ defmodule PointsBankWeb.Router do
       get "/buyers/:buyer_id/awards", AwardController, :index
       post "/buyers/:buyer_id/awards", AwardController, :create
       post "/buyers/:buyer_id/awards/:award_id/reversals", ReversalController, :create
+      get "/buyers/:buyer_id/statements", StatementController, :show
       get "/members/:membership_number/balance", MemberBalanceController, :show
     end
   end

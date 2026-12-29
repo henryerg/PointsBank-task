@@ -3,8 +3,8 @@
 The points bank of a prepaid loyalty programme. Buyers prepay in EUR and award
 points to members; every balance comes from a double-entry ledger.
 
-**Status:** buyers, prices, members, the ledger, top-ups, awards and reversals work.
-Statements, background jobs and the frontend features are designed but not implemented.
+**Status:** buyers, prices, members, the ledger, top-ups, awards, reversals, and reading
+statements work. Finalizing statements, background jobs and the frontend features are designed but not implemented.
 
 ## Setup
 
@@ -79,6 +79,7 @@ dev exec frontend npm run typecheck
 | `POST /api/v1/buyers/:buyer_id/awards` | Award points to a member |
 | `GET /api/v1/buyers/:buyer_id/awards` | A buyer's awards with their reversals, newest first |
 | `POST /api/v1/buyers/:buyer_id/awards/:award_id/reversals` | Reverse some or all points of an award |
+| `GET /api/v1/buyers/:buyer_id/statements?from=&to=` | A buyer's statement for a period |
 | `GET /api/v1/members/:membership_number/balance` | A member's points balance |
 | `GET /api/health` | `200` if the database answers, otherwise `503` |
 
@@ -113,6 +114,31 @@ To reverse an award completely, send its `remaining_points` from the list of awa
 list accepts `limit` (1 to 100, by default 50) and `cursor`, the `next_cursor` of the
 previous page.
 
+### Statements
+
+A period is a number of whole UTC days that includes `from` and excludes `to`, at most 366. This
+is January 2026:
+
+```bash
+curl "$API/statements?from=2026-01-01&to=2026-02-01"
+```
+
+```json
+{"data": {"id": null, "buyer_id": "…", "status": "closed", "currency": "EUR",
+          "period": {"from": "2026-01-01", "to": "2026-02-01"},
+          "as_of": "2026-02-01T08:00:00.000000Z",
+          "totals": {"opening_balance_cents": 0, "top_ups_cents": 1000, "awards_cents": 170,
+                     "reversals_cents": 42, "closing_balance_cents": 872},
+          "entries": [{"id": "…", "type": "award", "occurred_at": "…", "amount_cents": 170,
+                       "award_id": "…", "membership_number": "MEMBER0001", "points": 200,
+                       "eur_per_point": "0.0085"}]}}
+```
+
+`type` is `top_up`, `award` or `reversal`, and says whether the amount was added or subtracted.
+Top-ups have no award, member, points or price; those fields are `null`.
+
+`status` is `open` until the period ends, then `closed`.
+
 ### Repeating a request
 
 Every `POST` requires an `Idempotency-Key` header with 1 to 255 visible ASCII characters.
@@ -135,7 +161,8 @@ Errors have a stable `code` and a readable `message`. Some have `details`:
 | 400 | `idempotency_key_required`, `invalid_idempotency_key`, `bad_request` if the body is not valid JSON |
 | 404 | `buyer_not_found`, `member_not_found`, `award_not_found`, `not_found` for an unknown path |
 | 409 | `idempotency_conflict` |
-| 422 | `invalid_amount`, `invalid_points`, `invalid_membership_number`, `invalid_page`, `no_price_in_force`, `insufficient_balance`, `reversal_exceeds_remaining`, `cost_out_of_range`, `balance_limit_exceeded` |
+| 422 | `invalid_amount`, `invalid_points`, `invalid_membership_number`, `invalid_page`, `invalid_period`, `no_price_in_force`, `insufficient_balance`, `reversal_exceeds_remaining`, `cost_out_of_range`, `balance_limit_exceeded` |
+| 500 | `statement_inconsistent` if the entries do not explain the balance; it is logged |
 
 Buyers, prices and members have no endpoints. They are created with
 `PointsBank.Partners` and `PointsBank.Membership`, as in `backend/priv/repo/seeds.exs`.

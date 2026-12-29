@@ -107,6 +107,23 @@ defmodule PointsBank.Issuance do
     end
   end
 
+  @doc """
+  The awards a buyer made, and the reversals it made, from one moment until right before
+  another.
+
+  Each reversal comes with its award, which can be older. The order is unspecified.
+  """
+  @spec list_activity(Ecto.UUID.t(), DateTime.t(), DateTime.t()) :: %{
+          awards: [Award.t()],
+          reversals: [{Reversal.t(), Award.t()}]
+        }
+  def list_activity(buyer_id, from, to) do
+    %{
+      awards: Store.list_awards_between(buyer_id, from, to),
+      reversals: Store.list_reversals_between(buyer_id, from, to)
+    }
+  end
+
   defp create_award(award_id, buyer_prepaid, command) do
     with {:ok, member} <- Membership.resolve(command.membership_number),
          {:ok, member_points} <- Ledger.fetch_member_account(member.id),
@@ -142,7 +159,12 @@ defmodule PointsBank.Issuance do
          {:ok, journal} <-
            Exchange.reversal_journal(accounts, refund, command.points, award.journal_id),
          {:ok, posted} <- Ledger.post(journal, locked) do
-      Store.insert_reversal(%{id: reversal_id, award_id: award.id, journal_id: posted.id})
+      Store.insert_reversal(%{
+        id: reversal_id,
+        award_id: award.id,
+        journal_id: posted.id,
+        reversed_at: posted.occurred_at
+      })
 
       {:ok, Store.get_reversal!(reversal_id)}
     end

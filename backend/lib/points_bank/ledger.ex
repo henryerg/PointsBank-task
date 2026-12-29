@@ -122,6 +122,19 @@ defmodule PointsBank.Ledger do
   end
 
   @doc """
+  A moment before which the journals of an account can no longer change.
+
+  It waits for journals in progress. Every journal dated earlier than the result has been
+  committed, and every later one will be dated at or after it. A read that stops there
+  gives the same answer whenever it is repeated.
+  """
+  @spec settled_until(Account.t()) :: DateTime.t()
+  def settled_until(account) do
+    {:ok, locked_at} = Repo.transact(fn -> {:ok, lock_accounts([account]).locked_at} end)
+    locked_at
+  end
+
+  @doc """
   Writes a journal dated at the time of the lock, and updates the balances it affects.
 
   `locked` must come from `lock_accounts/1` in the same transaction and cover every
@@ -150,6 +163,16 @@ defmodule PointsBank.Ledger do
   def movements(journal_ids) do
     Map.new(Store.list_movements(journal_ids), &Map.pop!(&1, :journal_id))
   end
+
+  @doc "The balance of a buyer or member account right before a moment, from its postings."
+  @spec balance_before(Account.t(), DateTime.t()) :: non_neg_integer()
+  def balance_before(account, at), do: Store.balance_before(account, at)
+
+  @doc "The top-ups of a buyer's account from one moment until right before another."
+  @spec list_top_ups(Account.t(), DateTime.t(), DateTime.t()) :: [
+          %{id: Ecto.UUID.t(), amount_cents: pos_integer(), occurred_at: DateTime.t()}
+        ]
+  def list_top_ups(account, from, to), do: Store.list_top_ups(account, from, to)
 
   @doc "A buyer's prepaid balance in cents."
   @spec prepaid_balance(term()) :: {:ok, non_neg_integer()} | {:error, :buyer_not_found}

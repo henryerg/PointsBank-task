@@ -83,6 +83,38 @@ defmodule PointsBank.Issuance.Store do
     |> to_awards()
   end
 
+  @spec list_awards_between(Ecto.UUID.t(), DateTime.t(), DateTime.t()) :: [Award.t()]
+  def list_awards_between(buyer_id, from, to) do
+    query =
+      from award in AwardRecord,
+        where: award.buyer_id == ^buyer_id,
+        where: award.awarded_at >= ^from and award.awarded_at < ^to
+
+    query |> Repo.all() |> to_awards()
+  end
+
+  @doc "Reversals of a buyer's awards, each with its award."
+  @spec list_reversals_between(Ecto.UUID.t(), DateTime.t(), DateTime.t()) ::
+          [{Reversal.t(), Award.t()}]
+  def list_reversals_between(buyer_id, from, to) do
+    query =
+      from award in AwardRecord,
+        where: award.buyer_id == ^buyer_id,
+        where:
+          award.id in subquery(
+            from reversal in ReversalRecord,
+              where: reversal.reversed_at >= ^from and reversal.reversed_at < ^to,
+              select: reversal.award_id
+          )
+
+    for award <- query |> Repo.all() |> to_awards(),
+        reversal <- award.reversals,
+        not DateTime.before?(reversal.reversed_at, from),
+        DateTime.before?(reversal.reversed_at, to) do
+      {reversal, award}
+    end
+  end
+
   defp after_position(query, nil), do: query
 
   defp after_position(query, {awarded_at, id}) do

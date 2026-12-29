@@ -38,11 +38,12 @@ defmodule PointsBank.Fixtures do
     })
   end
 
-  @doc "A buyer that has a price and a prepaid balance."
-  def funded_buyer_fixture(eur_per_point, balance_cents) do
+  @doc "A buyer that has a price and a prepaid balance, topped up now or in the past."
+  def funded_buyer_fixture(eur_per_point, balance_cents, topped_up_at \\ nil) do
     buyer = buyer_fixture()
     price_fixture(buyer, eur_per_point)
-    {:ok, _top_up} = top_up(buyer, balance_cents)
+    {:ok, top_up} = top_up(buyer, balance_cents)
+    if topped_up_at, do: backdate(top_up, topped_up_at)
     buyer
   end
 
@@ -63,6 +64,51 @@ defmodule PointsBank.Fixtures do
 
   def reverse(award, points, key \\ unique_key()) do
     Issuance.reverse_award(award.buyer_id, award.id, %{points: points, idempotency_key: key})
+  end
+
+  @doc """
+  Moves a top-up, award or reversal to a moment in the past, which no public function
+  allows. Returns the record with its new time.
+  """
+  def backdate(record, at) do
+    {journal_id, field} =
+      case record do
+        %{awarded_at: _} -> {record.journal_id, :awarded_at}
+        %{reversed_at: _} -> {reversal_journal_id(record.id), :reversed_at}
+        %{amount_cents: _} -> {record.id, :occurred_at}
+      end
+
+    without_triggers(fn ->
+      for sql <- [
+            "UPDATE ledger_journals SET occurred_at = $1 WHERE id = $2",
+            "UPDATE awards SET awarded_at = $1 WHERE journal_id = $2",
+            "UPDATE reversals SET reversed_at = $1 WHERE journal_id = $2"
+          ] do
+        Repo.query!(sql, [at, Ecto.UUID.dump!(journal_id)])
+      end
+    end)
+
+    Map.replace!(record, field, at)
+  end
+
+  @doc "Runs a function while PostgreSQL enforces neither triggers nor foreign keys."
+  def without_triggers(fun) do
+    {:ok, result} =
+      Repo.transact(fn ->
+        Repo.query!("SET LOCAL session_replication_role = replica")
+        result = fun.()
+        Repo.query!("SET LOCAL session_replication_role = origin")
+        {:ok, result}
+      end)
+
+    result
+  end
+
+  defp reversal_journal_id(id) do
+    %{rows: [[journal_id]]} =
+      Repo.query!("SELECT journal_id FROM reversals WHERE id = $1", [Ecto.UUID.dump!(id)])
+
+    Ecto.UUID.load!(journal_id)
   end
 
   @doc "Posts only the journal of an award with a given cost, without an award record."

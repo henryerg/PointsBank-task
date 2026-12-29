@@ -3,17 +3,17 @@
 PointsBank is a modular monolith. The domain is divided into bounded contexts,
 written as Phoenix contexts, and the web layer only delivers them over HTTP.
 
-**Status:** all contexts are implemented except Reporting, which is designed here.
+**Status:** all contexts are implemented except for the parts of Reporting marked *planned*. The frontend features are designed here.
 
 ## Contexts
 
 | Context | Owns | Public functions |
 |---|---|---|
-| Ledger | Accounts, journals, postings, balances, top-ups | `top_up`, `lock_accounts`, `post`, `movements`, `prepaid_balance`, `points_balance`, `list_balance_discrepancies`, `rebuild_balances`, and functions to open and fetch accounts |
+| Ledger | Accounts, journals, postings, balances, top-ups | `top_up`, `lock_accounts`, `post`, `movements`, `prepaid_balance`, `points_balance`, `balance_before`, `list_top_ups`, `settled_until`, `list_balance_discrepancies`, `rebuild_balances`, and functions to open and fetch accounts |
 | Partners | Buyers and their price schedules | `register_buyer`, `fetch_buyer`, `change_email`, `schedule_price`, `price_in_force` |
 | Membership | Members and membership numbers | `enroll_member`, `resolve`, `membership_numbers` |
-| Issuance | Awards and reversals | `award_points`, `reverse_award`, `list_awards` |
-| Reporting | Statements, reconciliation, notifications | *Planned:* `statement`, `reconcile` |
+| Issuance | Awards and reversals | `award_points`, `reverse_award`, `list_awards`, `list_activity` |
+| Reporting | Statements, reconciliation, notifications | `read_statement`. *Planned:* finalizing statements, notifications and reconciliation |
 
 ### Why the boundaries fall here
 
@@ -25,7 +25,8 @@ written as Phoenix contexts, and the web layer only delivers them over HTTP.
 - **Membership** is separate from Partners because one member receives points from
   many buyers and belongs to none of them.
 - **Issuance** holds the rules that combine a buyer, a member, a price and the ledger.
-- **Reporting** reads what the others recorded and never changes a balance.
+- **Reporting** reads what the others recorded and never changes a balance. It asks Ledger for
+  balances and top-ups, and Issuance for awards and reversals.
 
 ## Dependencies
 
@@ -59,7 +60,7 @@ the web layer cannot query the database.
 
 | Layer | Contents | May use |
 |---|---|---|
-| Functional core | Journal balancing, cost and validity of prices, sufficient funds, refund allocation | Plain data and `Decimal` |
+| Functional core | Journal balancing, cost and validity of prices, sufficient funds, refund allocation, periods, totals and states of statements | Plain data and `Decimal` |
 | Imperative shell | The context module: transactions, locks, side effects | Core, persistence, public functions of allowed contexts |
 | Persistence | Private Ecto schemas and queries | `PointsBank.Repo` |
 

@@ -2,9 +2,6 @@
 
 The financial model and the rules that hold across contexts.
 
-**Status:** everything here is implemented except what is marked *planned*, which
-concerns statements.
-
 ## Language
 
 | Term | Meaning |
@@ -103,8 +100,39 @@ award is always the one in force at `awarded_at`.
 
 An award stores the ID and the exact value of its price.
 
-- *Planned:* periods are UTC and half-open: `[from, to)`.
-- *Planned:* a reversal belongs to the period in which it happens, not to that of the award.
+## Statements
+
+A period is a number of whole UTC days, from 1 to 366, and half-open: `[from, to)`. December
+2026 is `from` 2026-12-01 `to` 2027-01-01.
+
+`closing balance = opening balance + top-ups − awards + reversals`
+
+- Every amount is read from ledger postings. Awards and reversals come through Issuance, because
+  those of zero cents have no posting on the buyer's account but still belong on the statement.
+- The opening and closing balances are summed from the postings separately. If the entries do not
+  explain the difference, there is no statement: `statement_inconsistent`.
+- An entry shows the price of its award. It is a description; the amount is not calculated from it.
+- A reversal belongs to the period in which it happens and shows the price of its award.
+- Entries are sorted by time, then by ID.
+
+| Status | Period | Figures |
+|---|---|---|
+| `open` | Has not ended | What happened so far |
+| `closed` | Has ended | Final, read from the ledger |
+
+### Why nothing can be missing from a period
+
+A journal is dated after its transaction has locked the buyer's balance, and holds that lock
+until it commits. A statement takes the same lock and then reads the clock. From then on:
+
+1. every journal dated before that moment has been committed, and
+2. every journal still to come will be dated at or after it.
+
+A statement reads nothing dated later, so its queries agree with each other without a snapshot.
+Reading a statement releases the lock at once. This relies on a clock that is never set back.
+
+No function accepts a date for a
+top-up, award or reversal, so none can be backdated.
 
 ## Balances
 
@@ -114,7 +142,7 @@ stored balance is derived from them. It provides a row to lock, a constraint aga
 something for the nightly reconciliation to check. Statements read only postings.
 
 `Ledger.list_balance_discrepancies/0` returns every stored balance that is missing or
-differs from its postings. The *planned* nightly job will report its result.
+differs from its postings, and the *planned* nightly job will report them.
 `Ledger.rebuild_balances/0` recomputes all of them.
 
 The other accounts have no stored balance: every award would have to lock the same row.
@@ -137,12 +165,12 @@ Values that a decision depends on are read only after the lock that protects the
 
 Locks are acquired in this order:
 
-| Order | Lock | Top-up | Award | Reversal | Price change |
-|---|---|---|---|---|---|
-| 1 | Idempotency key | yes | yes | yes | |
-| 2 | Award | | | yes | |
-| 3 | Stored balance of the buyer account | yes | yes | yes | yes |
-| 4 | Stored balance of the member account | | yes | yes | |
+| Order | Lock | Top-up | Award | Reversal | Price change | Statement |
+|---|---|---|---|---|---|---|
+| 1 | Idempotency key | yes | yes | yes | | |
+| 2 | Award | | | yes | | |
+| 3 | Stored balance of the buyer account | yes | yes | yes | yes | yes |
+| 4 | Stored balance of the member account | | yes | yes | | |
 
 `Ledger.lock_accounts/1` takes 3 and 4 in one query. It then reads the database clock, and
 that one time is used for choosing the price, for the award and for the journal. A buyer's
@@ -158,8 +186,7 @@ journals are therefore dated in the order in which they changed the balance.
 - **Lost updates:** stored balances are changed by adding to them, not by replacing them.
 - **Contention:** different buyers wait for each other only while awarding to the same
   member. The programme's own accounts are never locked.
-- *Planned:* a statement takes a shared lock on the buyer's stored balance before reading,
-  so that no journal can later appear in a period that has already been reported.
+- **Statements:** see [above](#why-nothing-can-be-missing-from-a-period).
 
 `Ledger.rebuild_balances/0` is the exception: it locks the whole balance table. It is meant
 for repairs.
@@ -208,6 +235,7 @@ rejects whatever reaches it anyway, for example from a bug or a manual query.
 | Balances are not negative | `Award.check_funds/2` and `Account.change_balance/2`, after locking | Check `balance_in_range` |
 | Accounts, journals, postings, prices, awards, reversals and idempotency keys are immutable | No function changes them | Triggers reject update, delete and truncate |
 | Nothing is added to a committed journal | No function does so | Trigger `journal_is_open` |
+| The totals of a statement add up | `StatementTotals.new/2` | Not enforced |
 | One price per buyer and moment | Unique index, reported as an error | Unique index |
 | New prices do not apply to the past | `Price.validate_new/2` | Not enforced |
 | Prices have at most 8 decimal places | `Price.validate_new/2` | Rounded by the column |

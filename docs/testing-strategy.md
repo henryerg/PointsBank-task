@@ -17,9 +17,12 @@ so it is used for real and never mocked.
 | `issuance/concurrency_test.exs` | Overspending, over-reversal, duplicate requests, deadlocks and price changes, with separate connections |
 | `ledger/database_constraints_test.exs` | What PostgreSQL rejects when the domain is bypassed |
 | `ledger/concurrency_test.exs` | Locking, with separate connections |
+| `reporting/statement_test.exs` | Periods, totals, order and states of statements, without a database; property-based |
+| `reporting/statements_test.exs` | Balances, several prices, fractions of cents, reversals across periods |
+| `reporting/concurrency_test.exs` | The cutoff, and reading during writes |
+| `oban_test.exs` | The migrated schema accepts durable jobs |
 | `*_controller*_test.exs` | Status codes and bodies of the API |
 | `error_json_test.exs` | Unhandled errors have the common format |
-| `oban_test.exs` | The migrated schema accepts durable jobs |
 | `App.test.tsx` | The frontend renders, and the test setup works |
 
 The commands are in the [README](../README.md#tests-and-checks).
@@ -28,7 +31,6 @@ The commands are in the [README](../README.md#tests-and-checks).
 
 | Kind | Covers | How |
 |---|---|---|
-| API | Status codes, validation, error responses | `ConnCase` |
 | Jobs | Reconciliation drift, notification retries | `Oban.Testing` and a Mox notifier |
 | Frontend | Domain model, mapping, form and error states | Vitest and React Testing Library with a fake API adapter |
 
@@ -42,6 +44,9 @@ because the transaction never commits.
 `CommittedCase` is for those tests. It runs code on separate connections, commits, and
 deletes the data afterwards, for which it disables the append-only triggers in its own
 transaction. These tests are not async.
+
+Tests of statements for past periods use `backdate/2` from `PointsBank.Fixtures`, because no
+public function accepts a date.
 
 ## What is mocked
 

@@ -28,6 +28,9 @@ defmodule PointsBankWeb.FallbackController do
     invalid_page:
       {:unprocessable_entity,
        "limit must be between 1 and 100, and cursor the next_cursor of a previous page."},
+    invalid_period:
+      {:unprocessable_entity,
+       "from and to must be dates (YYYY-MM-DD), with to 1 to 366 days after from. to is excluded."},
     invalid_points:
       {:unprocessable_entity,
        "points must be a positive integer number of points, at most 9007199254740991."},
@@ -35,7 +38,10 @@ defmodule PointsBankWeb.FallbackController do
     no_price_in_force:
       {:unprocessable_entity, "No price is in force for this buyer, so it cannot award points."},
     reversal_exceeds_remaining:
-      {:unprocessable_entity, "The award has fewer points left to reverse."}
+      {:unprocessable_entity, "The award has fewer points left to reverse."},
+    statement_inconsistent:
+      {:internal_server_error,
+       "The entries do not agree with the ledger, so there is no statement. This was logged."}
   }
 
   def call(conn, {:error, {code, details}}), do: respond(conn, code, %{details: details})

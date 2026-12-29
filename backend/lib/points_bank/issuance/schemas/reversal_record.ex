@@ -7,5 +7,6 @@ defmodule PointsBank.Issuance.Schemas.ReversalRecord do
   schema "reversals" do
     field :award_id, :binary_id
     field :journal_id, :binary_id
+    field :reversed_at, :utc_datetime_usec
   end
 end
