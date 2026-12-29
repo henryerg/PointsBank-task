@@ -130,6 +130,14 @@ needs a commercial rule, such as a minimum award, before real use.
 need them.
 **Cost:** every client can see all buyers. With authentication, a buyer must see only itself.
 
+### How can demonstration data have a history?
+
+**Decision:** the seeds call the public functions while the clock of the database is simulated.
+**Alternatives:** insert rows with past dates, or let the public functions accept a date.
+**Why:** inserted rows could break the rules they are meant to demonstrate, and a date parameter
+would make backdating possible for everybody.
+**Cost:** the seeds depend on how the ledger reads the time. If that changes, their test fails.
+
 ### Can a price be changed or backdated?
 
 **Decision:** no. Prices are append-only, one per buyer and moment, and start now or later.

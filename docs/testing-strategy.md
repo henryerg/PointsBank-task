@@ -44,6 +44,7 @@ The backend tests are in `backend/test/points_bank/`, those of the frontend in `
 | `reporting/email_notifier_test.exs` | The real adapter against a mail server on localhost that refuses, disconnects or goes silent |
 | `*_controller*_test.exs` | Status codes and bodies of the API |
 | `contract_test.exs` | The responses in `frontend/src/test/contract/` are what the API answers |
+| `seeds_test.exs` | The demonstration data is created completely or not at all, is consistent, and gives the statements in the README |
 | `error_json_test.exs` | Unhandled errors have the common format |
 
 The commands are in the [README](../README.md#tests-and-checks).

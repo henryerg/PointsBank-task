@@ -17,6 +17,8 @@ x-backend-dev: &backend-dev
     SMTP_HOST: mailpit
     SMTP_PORT: 1025
     SMTP_USERNAME: ""
+    # The first start downloads every dependency, which can be slow.
+    HEX_HTTP_TIMEOUT: 120
   volumes:
     - ./backend:/app
     - backend_deps:/app/deps

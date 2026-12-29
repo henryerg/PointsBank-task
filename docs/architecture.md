@@ -133,7 +133,8 @@ deleted after 7 days. Jobs of a node that stopped are started again after an hou
 - Once a delivery is recorded, running the job again sends nothing.
 - "Delivered" means that the mail server accepted the message, not that somebody received it.
 - A failed notification never affects the statement. `statement_notifications` keeps the status
-  and last error, and the log has an error.
+  and last error, and the log has an error. The exception is a last attempt that is killed, by its
+  time limit or because the node stopped: the job is discarded, but the status stays `pending`.
 
 ## Frontend
 
