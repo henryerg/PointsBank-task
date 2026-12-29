@@ -248,7 +248,7 @@ covered.
 
 The design in `9cb5830` had a monthly job that generated and announced statements. That assumed
 monthly periods, which the brief does not mention, and gave no way to finalize another one.
-Finalizing is now an operation of its own. This changed in the commit that adds it.
+Finalizing is now an operation of its own. This changed in `b96819d`.
 
 ### Statement cutoff: from a shared lock to a closed account
 
@@ -256,7 +256,7 @@ The same design had a statement hold a shared lock on the buyer's balance while 
 blocks awards for as long as a statement is being read, and protects a closed period only as long
 as the clock is never set back. Reading now takes the lock only to find a safe cutoff, and
 finalizing closes the account until the end of the period. Reading changed in `eee0c0f` and
-closing in the commit that adds finalizing.
+closing in `b96819d`.
 
 ### Posting: from one step to lock, decide, post
 
@@ -264,28 +264,28 @@ closing in the commit that adds finalizing.
 award needs that time earlier, to choose its price, and needs the balance to check funds.
 Reading them separately would have allowed the price and the journal to have different
 times. Locking is now a step of its own that returns both, and posting requires its result.
-This changed in the commit that adds awards.
+This changed in `167cf91`.
 
 ### Price changes: from an accepted race to a lock
 
 In `0bcb435` a price could commit just after an award made at the same moment with the
 previous one, which was documented as acceptable. Scheduling a price now takes the buyer's
-lock, so an award's price can always be verified from its timestamp. This changed in the
-same commit.
+lock, so an award's price can always be verified from its timestamp. This changed in
+`167cf91`.
 
 ### Reversed points: from a counter on the award to the ledger
 
 The design in `9cb5830` had a check on the award for its reversed points, which needs a
 counter that changes. Awards are now immutable, and a trigger on the journals enforces the
-limit.
+limit. This changed in `167cf91`.
 
 ### Rounding: from half up to half even
 
 The design in commit `9cb5830` chose half up. It was replaced before any calculation was
-written, in the commit that adds pricing, because half up favours one side in every tie.
+written, in `0bcb435`, because half up favours one side in every tie.
 
 ### Price unit: from cents to EUR
 
 The same design stored `price_per_point_cents`. Prices are agreed in EUR, so storing
 `eur_per_point` avoids a conversion whenever a price is entered or shown. This changed in
-the same commit.
+`0bcb435`.

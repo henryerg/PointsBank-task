@@ -3,6 +3,23 @@
 Tests show behaviour and need no external service. PostgreSQL is part of the system,
 so it is used for real and never mocked.
 
+## The scenarios of the brief
+
+The backend tests are in `backend/test/points_bank/`, those of the frontend in `frontend/src/`.
+
+| Scenario | Shown by |
+|---|---|
+| 1. Concurrent awards | `issuance/concurrency_test.exs`: "two awards that together exceed the balance: exactly one succeeds" |
+| 2. Insufficient balance | `issuance_test.exs`: "is rejected when it costs more than the balance, and changes nothing" |
+| 3. Concurrent reversals | `issuance/concurrency_test.exs`: "two reversals of one award cannot reverse more than it contains" |
+| 4. Idempotency | `issuance_test.exs`: "returns the original, even after a price change and a reversal" and "with other content is a conflict"; for simultaneous requests `issuance/concurrency_test.exs` |
+| 5. Over-reversal | `issuance_test.exs`: "of more points than remain is rejected and changes nothing" |
+| 6. Rate change mid-period | `../points_bank_web/contract_test.exs`: `statement.json`, with three prices in one period |
+| 7. Historical reproducibility | `reporting/statements_test.exs`: "later prices, awards and reversals leave it unchanged"; for a period that is closed but not finalized, `statement.json` |
+| 8. An external call times out | `reporting/email_notifier_test.exs`: "silence after the message was handed over leaves the outcome unknown"; for a client of this API, `features/awards/ui/AwardsPage.test.tsx`: "automatic and manual retries of an unanswered award keep its key" |
+| 9. Notifier down | `reporting/notification_test.exs`: "retries temporary failures and unknown outcomes with the same identifier" |
+| 10. Figures agree | `../points_bank_web/contract_test.exs` and `test/contract/contract.test.tsx`, which share `statement.json` |
+
 ## What exists
 
 ### Backend
