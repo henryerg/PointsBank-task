@@ -14,6 +14,7 @@ defmodule PointsBankWeb.ConnCase do
 
       import Plug.Conn
       import Phoenix.ConnTest
+      import PointsBank.Fixtures
     end
   end
 

@@ -7,8 +7,14 @@ so it is used for real and never mocked.
 
 | Test | Shows |
 |---|---|
-| `health_controller_test.exs` | The API answers and reaches the database |
-| `error_json_test.exs` | Unhandled errors are rendered as JSON |
+| `ledger/posting_test.exs`, `ledger/journal_test.exs` | Amounts, directions, units and balancing in each book; property-based |
+| `partners/price_test.exs` | Exact half-even cost, compared with integer arithmetic; property-based |
+| `partners_test.exs`, `membership_test.exs` | Price in force, scheduling rules, membership numbers |
+| `ledger_test.exs` | Top-ups, posting, rollback, and stored balances against postings; property-based |
+| `ledger/database_constraints_test.exs` | What PostgreSQL rejects when the domain is bypassed |
+| `ledger/concurrency_test.exs` | Locking, with separate connections |
+| `*_controller*_test.exs` | Status codes and bodies of the API |
+| `error_json_test.exs` | Unhandled errors have the common format |
 | `oban_test.exs` | The migrated schema accepts durable jobs |
 | `App.test.tsx` | The frontend renders, and the test setup works |
 
@@ -18,21 +24,24 @@ The commands are in the [README](../README.md#tests-and-checks).
 
 | Kind | Covers | How |
 |---|---|---|
-| Domain | Cost, refund allocation, price selection, journal balancing | ExUnit without a database; StreamData for rounding and allocation |
-| Constraints | Unbalanced journals, changed postings, negative balances | Writes that bypass the domain and must be rejected |
+| Domain | Refund allocation | ExUnit without a database, and StreamData |
 | API | Status codes, validation, error responses | `ConnCase` |
-| Concurrency | Simultaneous awards, reversals and retries | Separate database connections, see below |
+| Concurrency | Simultaneous awards, reversals and retries | `CommittedCase`, see below |
 | Jobs | Reconciliation drift, notification retries | `Oban.Testing` and a Mox notifier |
 | Frontend | Domain model, mapping, form and error states | Vitest and React Testing Library with a fake API adapter |
 
-## Concurrency tests
+## Tests that need real commits
 
 `DataCase` and `ConnCase` run each test in one rolled-back transaction. Processes
 sharing that connection cannot compete for locks, so a concurrency test written with
-them would pass without proving anything. Those tests must use independent connections
-and committed data, and clean up afterwards.
+them would pass without proving anything. Deferred constraints are not checked either,
+because the transaction never commits.
+
+`CommittedCase` is for those tests. It runs code on separate connections, commits, and
+deletes the data afterwards, for which it disables the append-only triggers in its own
+transaction. These tests are not async.
 
 ## What is mocked
 
-Only the notifier, at its behaviour. Its email adapter gets a separate test. Mox and
-StreamData will be installed with the first test that uses them.
+Nothing yet. The notifier will be mocked at its behaviour with Mox, and its email adapter
+will get a separate test.

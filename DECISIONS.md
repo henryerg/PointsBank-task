@@ -53,16 +53,31 @@ the same request.
 
 ### How are fractional cents rounded?
 
-**Decision:** half up, once per award. Refunds are allocated cumulatively.
-**Alternative:** half to even, or rounding each refund separately.
-**Why:** half up is what a buyer would expect when checking an invoice by hand. Separate
-rounding could refund more or less than the award cost.
+**Decision:** half to even, once per award. Refunds will be allocated cumulatively.
+**Alternative:** half up, or rounding each refund separately.
+**Why:** half up resolves every tie in the programme's favour, which adds up over many
+awards. Separate rounding could refund more or less than the award cost.
+**Cost:** a buyer checking by hand may expect 0.5 cents to become 1.
 
 ### How are buyers, members and prices created?
 
 **Decision:** seeds and context functions.
 **Alternative:** administration endpoints.
 **Why:** the brief does not ask for them.
+
+### Can a price be changed or backdated?
+
+**Decision:** no. Prices are append-only, one per buyer and moment, and start now or later.
+**Alternative:** allow corrections for past periods.
+**Why:** awards keep the price they were made at, so a backdated price would contradict
+them without changing them. The cost is that a mistake can only be fixed from now on.
+
+### How large can an amount be?
+
+**Decision:** 2^53 − 1, for cents, points and balances.
+**Alternative:** the full `bigint` range, with amounts sent as strings.
+**Why:** JavaScript handles this range exactly, so the API can use JSON numbers. It is
+about 90 trillion EUR.
 
 ## Technical decisions
 
@@ -72,6 +87,23 @@ rounding could refund more or less than the award cost.
 **Alternative:** convention and review.
 **Why:** a rule that fails the build can be trusted by a newcomer or an AI agent.
 **Cost:** one compile-time dependency outside the original stack.
+
+### The database also protects the ledger
+
+**Decision:** triggers check that journals balance at commit, make them immutable, and
+reject postings added to a committed journal.
+**Alternative:** rely on the domain alone, or revoke privileges from the application's
+database user.
+**Why:** a statement can be trusted only if no other code path can change its figures.
+Privileges would need a second database user and cannot express balancing.
+**Cost:** SQL that has to be tested separately, in `database_constraints_test.exs`.
+
+### Ledger does not reference buyers or members
+
+**Decision:** `ledger_accounts.owner_id` has no foreign key.
+**Alternative:** reference both tables.
+**Why:** those tables belong to other contexts. Registration creates the owner and its
+account in one transaction, so neither exists alone.
 
 ### Separate development and production stacks
 
@@ -94,11 +126,20 @@ rounding could refund more or less than the award cost.
 
 ### Dependencies arrive with their first use
 
-**Decision:** Mox, StreamData, Swoosh, TanStack Query, React Hook Form and Zod are not
+**Decision:** Mox, Swoosh, TanStack Query, React Hook Form and Zod are not
 installed yet.
 **Alternative:** install the whole stack now.
 **Why:** each addition will appear in the commit that needs it.
 
 ## Changes of direction
 
-None in committed code yet. They will be added here when they happen, with the commit.
+### Rounding: from half up to half even
+
+The design in commit `9cb5830` chose half up. It was replaced before any calculation was
+written, in the commit that adds pricing, because half up favours one side in every tie.
+
+### Price unit: from cents to EUR
+
+The same design stored `price_per_point_cents`. Prices are agreed in EUR, so storing
+`eur_per_point` avoids a conversion whenever a price is entered or shown. This changed in
+the same commit.

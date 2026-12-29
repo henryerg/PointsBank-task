@@ -12,6 +12,7 @@ defmodule PointsBank.DataCase do
       alias PointsBank.Repo
 
       import Ecto.Query
+      import PointsBank.Fixtures
     end
   end
 

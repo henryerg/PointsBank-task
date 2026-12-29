@@ -3,26 +3,26 @@
 PointsBank is a modular monolith. The domain is divided into bounded contexts,
 written as Phoenix contexts, and the web layer only delivers them over HTTP.
 
-**Status:** the layering and its enforcement exist. The five contexts are designed
-here and will be added one at a time.
+**Status:** Ledger, Partners and Membership are implemented. Issuance and Reporting are
+designed here and not implemented.
 
 ## Contexts
 
-| Context | Owns | Planned public functions |
+| Context | Owns | Public functions |
 |---|---|---|
-| Ledger | Accounts, journals, postings, balances, top-ups | `open_account`, `top_up`, `post`, `balance`, `entries` |
+| Ledger | Accounts, journals, postings, balances, top-ups | `top_up`, `post`, `prepaid_balance`, `points_balance`, `list_balance_discrepancies`, `rebuild_balances`, and functions to open and fetch accounts |
 | Partners | Buyers and their price schedules | `register_buyer`, `schedule_price`, `price_in_force` |
 | Membership | Members and membership numbers | `enroll_member`, `resolve` |
-| Issuance | Awards and reversals | `award_points`, `reverse_award`, `award_details` |
-| Reporting | Statements, reconciliation, notifications | `statement`, `reconcile` |
+| Issuance | Awards and reversals | *Planned:* `award_points`, `reverse_award`, `award_details` |
+| Reporting | Statements, reconciliation, notifications | *Planned:* `statement`, `reconcile` |
 
 ### Why the boundaries fall here
 
 - **Ledger** knows accounts and postings, not why value moves. It can therefore
   guarantee balance on its own. Top-ups live here because they involve no pricing,
   member or award.
-- **Partners** owns price because price is negotiated with a buyer. It answers
-  "what is the price now?" and never sees an award.
+- **Partners** owns price because price is negotiated with a buyer. It answers "which
+  price applies?" and "what do this many points cost at it?" and never sees an award.
 - **Membership** is separate from Partners because one member receives points from
   many buyers and belongs to none of them.
 - **Issuance** holds the rules that combine a buyer, a member, a price and the ledger.
@@ -46,6 +46,9 @@ reject a top-up without knowing about buyers.
 Contexts exchange IDs and plain structs, never Ecto schemas. There are no foreign
 keys between tables of different contexts.
 
+Ledger exports the values that others need to build a journal: `Account`, `Posting`,
+`Journal`, `MonetaryAmount` and `PointsQuantity`. Its schemas and queries are private.
+
 The [`boundary`](https://hexdocs.pm/boundary) compiler checks the declared
 dependencies. A forbidden call is a warning, and `mix precommit` and the production
 image build treat warnings as errors. `PointsBank.Repo` is a boundary of its own, so
@@ -55,21 +58,30 @@ the web layer cannot query the database.
 
 | Layer | Contents | May use |
 |---|---|---|
-| Functional core | Journal balancing, award cost, refund allocation, price selection | Plain data and `Decimal` |
+| Functional core | Journal balancing, cost and validity of prices, refund allocation (*planned*) | Plain data and `Decimal` |
 | Imperative shell | The context module: transactions, locks, side effects | Core, persistence, public functions of allowed contexts |
 | Persistence | Private Ecto schemas and queries | `PointsBank.Repo` |
 
 The core receives the time as an argument and never reads a clock. Changesets check
-the shape of data; business rules belong in the core.
+the shape of data; business rules belong in the core. Here they only turn unique and
+foreign key violations into errors.
+
+The price in force is selected by a query, not by the core: it is one indexed lookup, and
+a second implementation in Elixir would have to be kept in step with it.
 
 ## Transactions
 
 The context that owns the use case opens the transaction: Issuance for awards and
 reversals, Ledger for top-ups. `Ledger.post` joins the caller's transaction and is
-the only code that writes journals. No network call happens inside a transaction.
+the only code that writes journals; it raises if there is no transaction. No network call happens inside a transaction.
 
-Idempotency is a small shared module, not a context. It claims the key inside the
+*Planned:* idempotency is a small shared module, not a context. It claims the key inside the
 transaction of the operation it protects.
+
+## HTTP errors
+
+Every error has the same body, `{"error": {"code": ..., "message": ...}}`. Contexts return
+`{:error, reason}`, and `FallbackController` maps each reason to a status and message.
 
 ## External dependencies
 

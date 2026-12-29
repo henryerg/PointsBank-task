@@ -37,10 +37,12 @@ defmodule PointsBank.MixProject do
       {:phoenix_ecto, "~> 4.7"},
       {:ecto_sql, "~> 3.15"},
       {:postgrex, "~> 0.23"},
+      {:decimal, "~> 3.2"},
       {:oban, "~> 2.24"},
       {:jason, "~> 1.4"},
       {:bandit, "~> 1.16"},
-      {:boundary, "~> 0.12", runtime: false}
+      {:boundary, "~> 0.12", runtime: false},
+      {:stream_data, "~> 1.4", only: :test}
     ]
   end
 

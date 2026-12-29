@@ -6,5 +6,6 @@ defmodule PointsBank do
   between them. The `boundary` compiler checks those dependencies on every build.
   """
 
-  use Boundary, deps: [PointsBank.Repo], exports: [Health]
+  # The exports are what the web layer may use.
+  use Boundary, deps: [PointsBank.Repo], exports: [Health, Ledger, Membership]
 end

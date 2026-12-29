@@ -3,10 +3,9 @@
 The points bank of a prepaid loyalty programme. Buyers prepay in EUR and award
 points to members; every balance comes from a double-entry ledger.
 
-**Status: foundation only.** The repository contains a running skeleton: a Phoenix
-API with a health endpoint, a React shell, a PostgreSQL database with the Oban
-tables, and the design documents. Top-ups, awards, reversals, statements and
-background jobs are designed but not implemented.
+**Status:** buyers, prices, members, the ledger, top-ups and balances work. Awards,
+reversals, statements, background jobs and the frontend features are designed but not
+implemented.
 
 ## Setup
 
@@ -38,7 +37,12 @@ docker compose -f docker-compose.yml -f docker-override.yml up --build
 | PostgreSQL | localhost:5433 |
 
 The first start compiles all dependencies and takes longer. Dependencies and
-migrations are updated on every start.
+migrations are updated on every start. Example buyers and members are created once, and
+the buyer IDs are printed by:
+
+```bash
+docker compose -f docker-compose.yml -f docker-override.yml logs migrate
+```
 
 ### Production-oriented
 
@@ -69,9 +73,41 @@ dev exec frontend npm run typecheck
 
 ## API
 
-| Method and path | Response |
+| Method and path | Purpose |
 |---|---|
-| `GET /api/health` | `200 {"status":"ok"}`, or `503 {"status":"unavailable","reason":"database_unavailable"}` |
+| `POST /api/v1/buyers/:buyer_id/top-ups` | Record funds already received from a buyer |
+| `GET /api/v1/buyers/:buyer_id/balance` | A buyer's prepaid balance |
+| `GET /api/v1/members/:membership_number/balance` | A member's points balance |
+| `GET /api/health` | `200` if the database answers, otherwise `503` |
+
+Amounts are whole cents and whole points, as JSON numbers.
+
+```bash
+curl http://localhost:4000/api/v1/buyers/$BUYER_ID/top-ups \
+  -H 'content-type: application/json' -d '{"amount_cents": 100000}'
+```
+
+```json
+{"data": {"id": "…", "buyer_id": "…", "currency": "EUR", "amount_cents": 100000,
+          "balance_cents": 100000, "occurred_at": "2026-12-28T12:00:00.000000Z"}}
+```
+
+**A top-up is not idempotent yet.** Sending the request twice records it twice.
+
+Errors have a stable `code` and a readable `message`:
+
+```json
+{"error": {"code": "buyer_not_found", "message": "No buyer has this ID."}}
+```
+
+| Status | Codes |
+|---|---|
+| 400 | `bad_request`: the body is not valid JSON |
+| 404 | `buyer_not_found`, `member_not_found`, `not_found` for an unknown path |
+| 422 | `invalid_amount`, `balance_limit_exceeded` |
+
+Buyers, prices and members have no endpoints. They are created with
+`PointsBank.Partners` and `PointsBank.Membership`, as in `backend/priv/repo/seeds.exs`.
 
 ## Repository
 

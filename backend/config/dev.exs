@@ -10,7 +10,8 @@ config :points_bank, PointsBankWeb.Endpoint,
   http: [ip: {0, 0, 0, 0}],
   check_origin: false,
   code_reloader: true,
-  debug_errors: true,
+  # Clients get the same JSON errors as in production. Stack traces are in the log.
+  debug_errors: false,
   # Regenerated on every boot: nothing in this API outlives a restart.
   secret_key_base: Base.encode64(:crypto.strong_rand_bytes(48)),
   watchers: []

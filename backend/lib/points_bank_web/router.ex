@@ -9,5 +9,11 @@ defmodule PointsBankWeb.Router do
     pipe_through :api
 
     get "/health", HealthController, :show
+
+    scope "/v1" do
+      post "/buyers/:buyer_id/top-ups", TopUpController, :create
+      get "/buyers/:buyer_id/balance", BuyerBalanceController, :show
+      get "/members/:membership_number/balance", MemberBalanceController, :show
+    end
   end
 end
