@@ -134,6 +134,21 @@ describe('idempotency keys', () => {
     expect(new Set(sentKeys()).size).toBe(1)
   })
 
+  test('the key of an unanswered award survives a visit to another page', async () => {
+    api.on(AWARDS, timeout, timeout, () => json({ data: newAward }, 201))
+    const user = await openAwards()
+    await fillAndSubmit(user)
+    await screen.findByRole('alert')
+
+    await user.click(screen.getByRole('link', { name: 'Statements' }))
+    await user.click(await screen.findByRole('link', { name: 'Awards' }))
+    await screen.findByRole('heading', { name: 'Recent awards' })
+    await fillAndSubmit(user)
+    await screen.findByText(/awarded to member/)
+
+    expect(new Set(sentKeys()).size).toBe(1)
+  })
+
   test('changed content gets a new key', async () => {
     api.on(AWARDS, timeout, timeout, () => json({ data: newAward }, 201))
     const user = await openAwards()

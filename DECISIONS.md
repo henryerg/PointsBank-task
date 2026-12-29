@@ -211,6 +211,12 @@ notifications, TanStack Query and Zod with the frontend features.
 **Alternative:** install the whole planned stack at the start.
 **Why:** each addition can be judged together with the code that needs it.
 
+### No form library or router
+
+**Decision:** plain React state for forms, and the address fragment for the two pages.
+**Alternative:** React Hook Form, which the plan allowed where appropriate, and a router.
+**Why:** the largest form has two fields. A library would add more than it removes.
+
 ### The interface does not predict the cost of an award
 
 **Decision:** the cost is shown after the award.

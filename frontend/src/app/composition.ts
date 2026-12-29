@@ -1,4 +1,5 @@
 import { createHttpAwardsGateway } from '../features/awards/infrastructure/httpAwardsGateway.ts'
+import { createHttpStatementsGateway } from '../features/statements/infrastructure/httpStatementsGateway.ts'
 import { createHttpBuyersGateway } from '../shared/buyers/httpBuyersGateway.ts'
 import { createHttpClient } from '../shared/http/httpClient.ts'
 import { OperationKeys } from '../shared/operation/OperationKeys.ts'
@@ -10,6 +11,7 @@ export function composeDependencies(apiBaseUrl: string) {
   return {
     buyers: createHttpBuyersGateway(http),
     awards: createHttpAwardsGateway(http),
+    statements: createHttpStatementsGateway(http),
     operationKeys: new OperationKeys(),
   }
 }

@@ -3,7 +3,7 @@
 PointsBank is a modular monolith. The domain is divided into bounded contexts,
 written as Phoenix contexts, and the web layer only delivers them over HTTP.
 
-**Status:** implemented, except the statements feature of the frontend.
+**Status:** everything described here is implemented.
 
 ## Contexts
 
@@ -140,11 +140,12 @@ deleted after 7 days. Jobs of a node that stopped are started again after an hou
 frontend/src/
   app/                  layout, navigation, query client, and the choice of adapters
   features/awards/      awards and reversals
+  features/statements/  statements
   shared/               HTTP client, money and time formats, buyer selection, basic components
   test/                 the simulated API
 ```
 
-Awards has these layers, and statements will have the same:
+Both features have the same layers:
 
 | Layer | Contents | May not import |
 |---|---|---|
@@ -156,7 +157,7 @@ Awards has these layers, and statements will have the same:
 `npm run lint` checks the last column, and that only `shared/http/httpClient.ts` calls `fetch`.
 `app/composition.ts` is the only place that connects gateways to their HTTP adapters.
 
-Choosing a buyer is in `shared` because both features will need it and neither owns it.
+Choosing a buyer is in `shared` because both features need it and neither owns it.
 
 The interface shows amounts and totals as the API sends them. It only formats them, from the
 digits of the whole number of cents, because dividing by 100 is inexact for large amounts.
@@ -175,7 +176,8 @@ A request with an unknown outcome is repeated once automatically. A refused one 
 ### Idempotency keys
 
 `shared/operation` gives every award and reversal its key. Until the API accepts or refuses the
-operation, submitting the same values sends the same key again. Different values, or the same values after an answer, are a new operation. Keys are kept in
+operation, submitting the same values sends the same key again, also after moving to the other
+page. Different values, or the same values after an answer, are a new operation. Keys are kept in
 memory, so reloading the page loses them.
 
 A second click while a request is running does nothing.

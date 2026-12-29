@@ -3,8 +3,7 @@
 The points bank of a prepaid loyalty programme. Buyers prepay in EUR and award
 points to members; every balance comes from a double-entry ledger.
 
-**Status:** the backend and the awards feature of the frontend are complete. Statements have no
-interface yet.
+**Status:** the backend and both frontend features, awards and statements, are complete.
 
 ## Setup
 
@@ -60,11 +59,13 @@ also deletes its database. All ports can be changed in `.env`.
 
 ## Using the interface
 
-Choose a buyer at the top. The example buyers start without a
+Choose a buyer at the top; it stays selected on both pages. The example buyers start without a
 balance, so [top one up](#api) first. The example members are `MEMBER0001` and `MEMBER0002`.
 
 - **Awards:** award points by membership number, see the latest awards and the prepaid balance,
   and reverse some or all points of an award.
+- **Statements:** choose the first and last day of a period, both included, to see its
+  statement. Once the period has ended, it can be finalized, which notifies the buyer.
 
 If an answer never arrives, the interface says that the outcome is unknown. Submitting the same
 values again is then safe, unless the page was reloaded in between: check the list of awards first.
