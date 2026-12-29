@@ -114,14 +114,21 @@ defmodule PointsBank.Ledger do
   every one still to come. Use it for whatever has to agree with the journal, such as
   the price of an award.
 
+  The time is never earlier than the end of a closed period, even if the clock of the
+  database is set back.
+
   Lock all accounts of an operation in one call, which takes them in a fixed order.
   """
   @spec lock_accounts([Account.t()]) :: locked_accounts()
   def lock_accounts(accounts) do
     require_transaction!("lock_accounts/1")
-    balances = accounts |> Enum.map(& &1.id) |> Store.lock_balances()
+    locked = accounts |> Enum.map(& &1.id) |> Store.lock_balances()
+    closed_until = for %{closed_until: %DateTime{} = until} <- locked, do: until
 
-    %{locked_at: Store.database_time(), balances: balances}
+    %{
+      locked_at: Enum.max([Store.database_time() | closed_until], DateTime),
+      balances: Map.new(locked, &{&1.account_id, &1.balance})
+    }
   end
 
   @doc """
@@ -135,6 +142,23 @@ defmodule PointsBank.Ledger do
   def settled_until(account) do
     {:ok, locked_at} = Repo.transact(fn -> {:ok, lock_accounts([account]).locked_at} end)
     locked_at
+  end
+
+  @doc """
+  Closes an account up to a moment that has passed: PostgreSQL then rejects any posting
+  to it that is dated earlier.
+
+  `locked` must come from `lock_accounts/1` in the same transaction.
+  """
+  @spec close_until(Account.t(), DateTime.t(), locked_accounts()) :: :ok
+  def close_until(account, until, locked) do
+    require_transaction!("close_until/3")
+
+    if DateTime.after?(until, locked.locked_at) do
+      raise ArgumentError, "an account cannot be closed until a moment in the future"
+    end
+
+    Store.close_until(account.id, until)
   end
 
   @doc """

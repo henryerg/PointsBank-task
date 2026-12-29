@@ -14,6 +14,15 @@ config :points_bank, PointsBankWeb.Endpoint,
 # Jobs run only when a test asks for them.
 config :points_bank, Oban, testing: :manual
 
+config :points_bank, PointsBank.Reporting.Notifier, PointsBank.Reporting.MockNotifier
+
+# The adapter's own test starts a mail server on a free port.
+config :points_bank, PointsBank.Reporting.EmailNotifier,
+  from: "statements@points-bank.example",
+  timeout_ms: 300
+
+config :points_bank, PointsBank.Reporting.Mailer, relay: "127.0.0.1", tls: :never, auth: :never
+
 config :logger, level: :warning
 
 config :phoenix, :plug_init_mode, :runtime

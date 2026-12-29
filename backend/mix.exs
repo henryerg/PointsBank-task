@@ -39,9 +39,12 @@ defmodule PointsBank.MixProject do
       {:postgrex, "~> 0.23"},
       {:decimal, "~> 3.2"},
       {:oban, "~> 2.24"},
+      {:swoosh, "~> 1.0"},
+      {:gen_smtp, "~> 1.0"},
       {:jason, "~> 1.4"},
       {:bandit, "~> 1.16"},
       {:boundary, "~> 0.12", runtime: false},
+      {:mox, "~> 1.0", only: :test},
       {:stream_data, "~> 1.4", only: :test}
     ]
   end

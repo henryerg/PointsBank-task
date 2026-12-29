@@ -10,4 +10,13 @@ defmodule PointsBankWeb.StatementController do
       render(conn, :show, statement: statement)
     end
   end
+
+  def create(conn, %{"buyer_id" => buyer_id} = params) do
+    with {:ok, {outcome, statement}} <-
+           Reporting.finalize_statement(buyer_id, params["from"], params["to"]) do
+      conn
+      |> put_status(if outcome == :finalized, do: :created, else: :ok)
+      |> render(:show, statement: statement)
+    end
+  end
 end

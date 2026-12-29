@@ -41,8 +41,8 @@ defmodule PointsBank.CommittedCase do
       # Disables the append-only triggers for this transaction only.
       Repo.query!("SET LOCAL session_replication_role = replica")
 
-      for table <- ~w(oban_jobs reconciliations idempotency_keys reversals awards
-                      ledger_postings ledger_journals
+      for table <- ~w(oban_jobs reconciliations statement_notifications statements
+                      idempotency_keys reversals awards ledger_postings ledger_journals
                       ledger_account_balances buyer_prices buyers members) do
         Repo.query!("DELETE FROM #{table}")
       end

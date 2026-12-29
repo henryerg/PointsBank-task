@@ -3,9 +3,7 @@
 The points bank of a prepaid loyalty programme. Buyers prepay in EUR and award
 points to members; every balance comes from a double-entry ledger.
 
-**Status:** buyers, prices, members, the ledger, top-ups, awards, reversals, reading statements
-and the nightly reconciliation work. Finalizing statements, notifying buyers and the frontend
-features are designed but not implemented.
+**Status:** the backend is complete. The frontend features are designed but not implemented.
 
 ## Setup
 
@@ -20,7 +18,8 @@ mkdir -p backend/deps backend/_build frontend/node_modules
 The directories are mount points. Docker would otherwise create them owned by root.
 
 Fill in the two empty values in `.env`: `POSTGRES_PASSWORD` (`openssl rand -hex 16`)
-and `SECRET_KEY_BASE` (`openssl rand -base64 48`). If `id -u` is not 1000, also set
+and `SECRET_KEY_BASE` (`openssl rand -base64 48`). `SMTP_HOST` matters only for the
+production-oriented stack; its example value lets everything run except email. If `id -u` is not 1000, also set
 `HOST_UID` and `HOST_GID`.
 
 ### Development
@@ -81,6 +80,7 @@ dev exec frontend npm run typecheck
 | `GET /api/v1/buyers/:buyer_id/awards` | A buyer's awards with their reversals, newest first |
 | `POST /api/v1/buyers/:buyer_id/awards/:award_id/reversals` | Reverse some or all points of an award |
 | `GET /api/v1/buyers/:buyer_id/statements?from=&to=` | A buyer's statement for a period |
+| `POST /api/v1/buyers/:buyer_id/statements` | Finalize the statement of a closed period and notify the buyer |
 | `GET /api/v1/members/:membership_number/balance` | A member's points balance |
 | `GET /api/health` | `200` if the database answers, otherwise `503` |
 
@@ -122,10 +122,13 @@ is January 2026:
 
 ```bash
 curl "$API/statements?from=2026-01-01&to=2026-02-01"
+
+curl $API/statements -H 'content-type: application/json' \
+  -d '{"from": "2026-01-01", "to": "2026-02-01"}'
 ```
 
 ```json
-{"data": {"id": null, "buyer_id": "…", "status": "closed", "currency": "EUR",
+{"data": {"id": "…", "buyer_id": "…", "status": "finalized", "currency": "EUR",
           "period": {"from": "2026-01-01", "to": "2026-02-01"},
           "as_of": "2026-02-01T08:00:00.000000Z",
           "totals": {"opening_balance_cents": 0, "top_ups_cents": 1000, "awards_cents": 170,
@@ -138,11 +141,13 @@ curl "$API/statements?from=2026-01-01&to=2026-02-01"
 `type` is `top_up`, `award` or `reversal`, and says whether the amount was added or subtracted.
 Top-ups have no award, member, points or price; those fields are `null`.
 
-`status` is `open` until the period ends, then `closed`.
+`status` is `open` until the period ends, then `closed`, and `finalized` after the `POST`. `GET`
+never stores anything; without a finalized statement its `id` is `null`. The `POST` answers `201`
+the first time and `200` with the same statement afterwards, so it needs no `Idempotency-Key`.
 
 ### Repeating a request
 
-Every `POST` requires an `Idempotency-Key` header with 1 to 255 visible ASCII characters.
+Every `POST` that moves money or points requires an `Idempotency-Key` header with 1 to 255 visible ASCII characters.
 After a timeout, send the same request with the same key: it takes effect once, and the
 response is the original one. A key can be reused after an error, but not for a different
 request that follows a successful one.
@@ -162,7 +167,7 @@ Errors have a stable `code` and a readable `message`. Some have `details`:
 | 400 | `idempotency_key_required`, `invalid_idempotency_key`, `bad_request` if the body is not valid JSON |
 | 404 | `buyer_not_found`, `member_not_found`, `award_not_found`, `not_found` for an unknown path |
 | 409 | `idempotency_conflict` |
-| 422 | `invalid_amount`, `invalid_points`, `invalid_membership_number`, `invalid_page`, `invalid_period`, `no_price_in_force`, `insufficient_balance`, `reversal_exceeds_remaining`, `cost_out_of_range`, `balance_limit_exceeded` |
+| 422 | `invalid_amount`, `invalid_points`, `invalid_membership_number`, `invalid_page`, `invalid_period`, `period_not_closed`, `no_price_in_force`, `insufficient_balance`, `reversal_exceeds_remaining`, `cost_out_of_range`, `balance_limit_exceeded` |
 | 500 | `statement_inconsistent` if the entries do not explain the balance; it is logged |
 
 Buyers, prices and members have no endpoints. They are created with
@@ -178,6 +183,11 @@ docker compose -f docker-compose.yml exec backend \
 docker compose -f docker-compose.yml exec backend \
   bin/points_bank rpc 'IO.inspect(PointsBank.Reporting.latest_reconciliation())'
 ```
+
+Finalizing a statement sends an email in the background, retried for about 12 hours. In
+development it appears in Mailpit. Buyers registered before addresses existed need
+`PointsBank.Partners.change_email/2` first. What is guaranteed is in
+[docs/architecture.md](docs/architecture.md#what-is-guaranteed-about-notifications).
 
 ## Repository
 

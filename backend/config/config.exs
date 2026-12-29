@@ -18,13 +18,27 @@ config :points_bank, PointsBankWeb.Endpoint,
 
 config :points_bank, Oban,
   repo: PointsBank.Repo,
-  queues: [reconciliation: 1],
+  queues: [notifications: 5, reconciliation: 1],
   # In UTC, when little else happens.
   cron: [crontab: [{"0 2 * * *", PointsBank.Reporting.Workers.ReconciliationWorker}]],
   # Finished jobs stay long enough to look into a failure.
   pruner: [max_age: {7, :days}],
   # Jobs of a node that stopped. Longer than any job is allowed to run.
   lifeline: [rescue_after: {1, :hour}]
+
+config :points_bank, PointsBank.Reporting.Notifier, PointsBank.Reporting.EmailNotifier
+
+config :points_bank, PointsBank.Reporting.EmailNotifier, timeout_ms: 30_000
+
+config :points_bank, PointsBank.Reporting.Mailer,
+  adapter: Swoosh.Adapters.SMTP,
+  # Oban repeats failed deliveries, so the client must not.
+  retries: 0,
+  # The relay is addressed directly.
+  no_mx_lookups: true
+
+# Only needed for adapters that send mail over HTTP.
+config :swoosh, api_client: false
 
 config :logger, :default_formatter,
   format: "$time $metadata[$level] $message\n",

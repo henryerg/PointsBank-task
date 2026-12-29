@@ -1,7 +1,9 @@
 defmodule PointsBank.Reporting.StatementsTest do
   use PointsBank.DataCase, async: true
+  use Oban.Testing, repo: PointsBank.Repo
 
-  alias PointsBank.{Issuance, Partners, Reporting}
+  alias PointsBank.{Issuance, Ledger, Partners, Reporting}
+  alias PointsBank.Reporting.Workers.StatementNotificationWorker
 
   @january ["2026-01-01", "2026-02-01"]
   @february ["2026-02-01", "2026-03-01"]
@@ -187,6 +189,128 @@ defmodule PointsBank.Reporting.StatementsTest do
     end
   end
 
+  describe "finalize_statement/3" do
+    test "stores exactly what was read before, and schedules one notification" do
+      %{buyer: buyer} = active_buyer()
+      {:ok, draft} = read(buyer, @january)
+
+      assert {:ok, {:finalized, statement}} = finalize(buyer, @january)
+      assert statement.status == :finalized
+      assert figures(statement) == figures(draft)
+      assert read(buyer, @january) == {:ok, statement}
+
+      assert [job] = all_enqueued(worker: StatementNotificationWorker)
+      assert job.args == %{"statement_id" => statement.id}
+    end
+
+    test "repeating it returns the same statement and notifies nobody again" do
+      %{buyer: buyer} = active_buyer()
+      {:ok, {:finalized, statement}} = finalize(buyer, @january)
+
+      assert finalize(buyer, @january) == {:ok, {:already_finalized, statement}}
+      assert length(all_enqueued(worker: StatementNotificationWorker)) == 1
+      assert Repo.aggregate("statements", :count) == 1
+    end
+
+    test "later prices, awards and reversals leave it unchanged" do
+      %{buyer: buyer, member: member, awards: [award | _]} = active_buyer()
+      {:ok, {:finalized, statement}} = finalize(buyer, @january)
+
+      {:ok, _} = Partners.schedule_price(buyer.id, Decimal.new("5"), :immediately)
+      {:ok, _} = award(buyer, member, 10)
+      {:ok, _} = reverse(award, 100)
+
+      assert read(buyer, @january) == {:ok, statement}
+
+      # The ledger itself still gives the same figures.
+      {:ok, account} = Ledger.fetch_buyer_account(buyer.id)
+
+      assert Ledger.balance_before(account, ~U[2026-02-01 00:00:00.000000Z]) ==
+               statement.totals.closing_balance_cents
+    end
+
+    test "is refused until the period has ended" do
+      buyer = buyer_fixture()
+      today = Date.utc_today()
+
+      assert finalize(buyer, [today, Date.add(today, 1)]) == {:error, :period_not_closed}
+      assert finalize(buyer, ["2026-01-01", "x"]) == {:error, :invalid_period}
+      assert Repo.aggregate("statements", :count) == 0
+      assert all_enqueued() == []
+    end
+
+    test "PostgreSQL rejects changes to it, and postings dated before its end" do
+      %{buyer: buyer, member: member} = active_buyer()
+      {:ok, _} = finalize(buyer, @january)
+
+      for sql <- ["UPDATE statements SET awards_cents = 0", "DELETE FROM statements"] do
+        assert_raise Postgrex.Error, ~r/append-only/, fn ->
+          Repo.transact(fn -> Repo.query!(sql) end)
+        end
+      end
+
+      assert_raise Postgrex.Error, ~r/is closed until 2026-02-01/, fn ->
+        post_dated(buyer, 5, ~U[2026-01-31 23:59:59.999999Z])
+      end
+
+      assert {:ok, _} = post_dated(buyer, 5, ~U[2026-02-01 00:00:00.000000Z])
+      assert {:ok, _} = award(buyer, member, 1)
+    end
+
+    test "PostgreSQL rejects a statement whose figures do not add up" do
+      %{buyer: buyer} = active_buyer()
+      {:ok, {:finalized, statement}} = finalize(buyer, @january)
+
+      for change <- [
+            "closing_balance_cents + 1, period_to",
+            "closing_balance_cents, '2999-01-01'"
+          ] do
+        assert_raise Postgrex.Error, ~r/closing_balance_follows|period_has_ended/, fn ->
+          Repo.transact(fn ->
+            Repo.query!(
+              """
+              INSERT INTO statements (id, buyer_id, period_from, finalized_at, entries,
+                opening_balance_cents, top_ups_cents, awards_cents, reversals_cents,
+                closing_balance_cents, period_to)
+              SELECT gen_random_uuid(), gen_random_uuid(), period_from, finalized_at, entries,
+                opening_balance_cents, top_ups_cents, awards_cents, reversals_cents, #{change}
+              FROM statements WHERE id = $1
+              """,
+              [Ecto.UUID.dump!(statement.id)]
+            )
+          end)
+        end
+      end
+    end
+  end
+
+  test "a clock that was set back cannot date a journal in a closed period" do
+    buyer = funded_buyer_fixture("0.01", 100)
+    {:ok, account} = Ledger.fetch_buyer_account(buyer.id)
+    # Closed beyond the present, which is how it looks to a clock that was set back.
+    closed_until = DateTime.add(DateTime.utc_now(), 1, :hour)
+
+    Repo.query!("UPDATE ledger_account_balances SET closed_until = $1 WHERE account_id = $2", [
+      closed_until,
+      Ecto.UUID.dump!(account.id)
+    ])
+
+    assert {:ok, %{occurred_at: ^closed_until}} = top_up(buyer, 1)
+    assert %{awarded_at: ^closed_until} = award_fixture(buyer, member_fixture(), 1)
+  end
+
+  test "an account cannot be closed until a moment in the future" do
+    buyer = buyer_fixture()
+    {:ok, account} = Ledger.fetch_buyer_account(buyer.id)
+
+    assert_raise ArgumentError, fn ->
+      Repo.transact(fn ->
+        locked = Ledger.lock_accounts([account])
+        Ledger.close_until(account, DateTime.add(locked.locked_at, 1), locked)
+      end)
+    end
+  end
+
   # A top-up and two awards in January, before and after a change of price.
   defp active_buyer do
     buyer = funded_buyer_fixture("0.01", 10_000, ~U[2026-01-02 09:00:00.000000Z])
@@ -204,6 +328,7 @@ defmodule PointsBank.Reporting.StatementsTest do
   end
 
   defp read(buyer, [from, to]), do: Reporting.read_statement(buyer.id, from, to)
+  defp finalize(buyer, [from, to]), do: Reporting.finalize_statement(buyer.id, from, to)
 
   defp read_figures(buyer, period) do
     {:ok, statement} = read(buyer, period)
@@ -211,4 +336,15 @@ defmodule PointsBank.Reporting.StatementsTest do
   end
 
   defp figures(statement), do: {statement.totals, statement.entries}
+
+  # What a bug that ignored the time of the lock would do.
+  defp post_dated(buyer, cents, at) do
+    {:ok, account} = Ledger.fetch_buyer_account(buyer.id)
+    cash = Ledger.programme_account(:programme_cash)
+    {:ok, journal} = Ledger.TopUp.journal(cash, account, cents)
+
+    Repo.transact(fn ->
+      Ledger.post(journal, %{Ledger.lock_accounts([account]) | locked_at: at})
+    end)
+  end
 end

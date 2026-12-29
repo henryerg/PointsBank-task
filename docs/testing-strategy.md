@@ -18,9 +18,11 @@ so it is used for real and never mocked.
 | `ledger/database_constraints_test.exs` | What PostgreSQL rejects when the domain is bypassed |
 | `ledger/concurrency_test.exs` | Locking, with separate connections |
 | `reporting/statement_test.exs` | Periods, totals, order and states of statements, without a database; property-based |
-| `reporting/statements_test.exs` | Balances, several prices, fractions of cents, reversals across periods |
-| `reporting/concurrency_test.exs` | The cutoff, and reconciliation during writes |
+| `reporting/statements_test.exs` | Balances, several prices, fractions of cents, reversals across periods, finalizing, reproducibility |
+| `reporting/concurrency_test.exs` | Simultaneous finalizations, the cutoff, atomic job creation, and reconciliation during writes |
 | `reporting/reconciliation_test.exs` | Every kind of discrepancy, caused on purpose, and that none is repaired |
+| `reporting/notification_test.exs` | Delivery, retries, permanent failures and repeated jobs, with a mocked notifier |
+| `reporting/email_notifier_test.exs` | The real adapter against a mail server on localhost that refuses, disconnects or goes silent |
 | `*_controller*_test.exs` | Status codes and bodies of the API |
 | `error_json_test.exs` | Unhandled errors have the common format |
 | `App.test.tsx` | The frontend renders, and the test setup works |
@@ -31,7 +33,6 @@ The commands are in the [README](../README.md#tests-and-checks).
 
 | Kind | Covers | How |
 |---|---|---|
-| Jobs | Notification retries | `Oban.Testing` and a Mox notifier |
 | Frontend | Domain model, mapping, form and error states | Vitest and React Testing Library with a fake API adapter |
 
 ## Tests that need real commits
@@ -50,5 +51,9 @@ public function accepts a date. `without_triggers/1` is for tests that damage da
 
 ## What is mocked
 
-Nothing yet. The notifier will be mocked at its behaviour with Mox, and its email adapter
-will get a separate test.
+Only the notifier, at its behaviour, with Mox. The job's reaction to each outcome can then be
+tested without mail.
+
+The email adapter is not mocked in its own test. `PointsBank.SmtpServer` is a small mail server
+that the test starts on localhost, so the real SMTP client runs into real timeouts and lost
+connections. Authentication and TLS are not covered by any test.

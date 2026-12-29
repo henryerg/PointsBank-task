@@ -15,6 +15,7 @@ The financial model and the rules that hold across contexts.
 | Journal | One immutable, balanced financial event |
 | Posting | One debit or credit within a journal |
 | Statement | A buyer's entries and totals for a period |
+| Finalized statement | The statement of a closed period, stored as an immutable document |
 | Discrepancy | A rule of the ledger that the reconciliation found broken |
 
 ## Accounts
@@ -120,6 +121,10 @@ A period is a number of whole UTC days, from 1 to 366, and half-open: `[from, to
 |---|---|---|
 | `open` | Has not ended | What happened so far |
 | `closed` | Has ended | Final, read from the ledger |
+| `finalized` | Has ended | Final, read from the stored document |
+
+Finalizing is allowed once per buyer and period, and only after the period has ended. Periods of
+different finalized statements may overlap: each is correct on its own.
 
 ### Why nothing can be missing from a period
 
@@ -130,9 +135,12 @@ until it commits. A statement takes the same lock and then reads the clock. From
 2. every journal still to come will be dated at or after it.
 
 A statement reads nothing dated later, so its queries agree with each other without a snapshot.
-Reading a statement releases the lock at once. This relies on a clock that is never set back.
+Reading a statement releases the lock at once. Finalizing keeps it until the statement is stored.
 
-No function accepts a date for a
+Finalizing also closes the buyer's account until the end of the period
+(`ledger_account_balances.closed_until`). PostgreSQL then rejects postings to it that are dated
+earlier, and `Ledger.lock_accounts/1` never returns an earlier time. Finalized statements
+therefore do not depend on a clock that is never set back. No function accepts a date for a
 top-up, award or reversal, so none can be backdated.
 
 ## Reconciliation
@@ -208,7 +216,9 @@ journals are therefore dated in the order in which they changed the balance.
 - **Lost updates:** stored balances are changed by adding to them, not by replacing them.
 - **Contention:** different buyers wait for each other only while awarding to the same
   member. The programme's own accounts are never locked.
-- **Statements:** see [above](#why-nothing-can-be-missing-from-a-period).
+- **Statements:** see [above](#why-nothing-can-be-missing-from-a-period). While a statement is
+  being finalized, that buyer's other operations wait. The constraint trigger for closed accounts
+  takes a shared lock on rows that the operation has already locked.
 
 `Ledger.rebuild_balances/0` is the exception: it locks the whole balance table. It is meant
 for repairs.
@@ -242,6 +252,9 @@ balance right after the original one, calculated from the postings.
 
 Keys do not expire.
 
+Finalizing a statement needs no key, because the buyer and the period already identify it.
+Repeating the request returns the same statement.
+
 ## Who enforces what
 
 The domain rejects invalid operations with a reason the caller can act on. PostgreSQL
@@ -255,9 +268,12 @@ rejects whatever reaches it anyway, for example from a bug or a manual query.
 | A posting has the unit of its account | `Posting.new/3` | Foreign key on account and unit |
 | An account has the unit and owner its type requires | `Account` derives the unit; only `Ledger` opens accounts | Check `type_has_its_unit_and_ownership` |
 | Balances are not negative | `Award.check_funds/2` and `Account.change_balance/2`, after locking | Check `balance_in_range` |
-| Accounts, journals, postings, prices, awards, reversals and idempotency keys are immutable | No function changes them | Triggers reject update, delete and truncate |
+| Accounts, journals, postings, prices, awards, reversals, finalized statements and idempotency keys are immutable | No function changes them | Triggers reject update, delete and truncate |
 | Nothing is added to a committed journal | No function does so | Trigger `journal_is_open` |
-| The totals of a statement add up | `StatementTotals.new/2` | Not enforced |
+| Nothing is dated in a closed period | `Ledger.lock_accounts/1` | Trigger `posting_is_after_closed_period`, except for awards of zero cents, which post nothing to the buyer |
+| One finalized statement per buyer and period | Buyer lock, then a lookup | Unique index |
+| Only ended periods are finalized | `Statement.finalize/2` | Check `period_has_ended` |
+| The totals of a statement add up | `StatementTotals.new/2` | Check `closing_balance_follows` |
 | One price per buyer and moment | Unique index, reported as an error | Unique index |
 | New prices do not apply to the past | `Price.validate_new/2` | Not enforced |
 | Prices have at most 8 decimal places | `Price.validate_new/2` | Rounded by the column |

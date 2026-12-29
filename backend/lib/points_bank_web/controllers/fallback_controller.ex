@@ -37,6 +37,9 @@ defmodule PointsBankWeb.FallbackController do
     member_not_found: {:not_found, "No member has this membership number."},
     no_price_in_force:
       {:unprocessable_entity, "No price is in force for this buyer, so it cannot award points."},
+    period_not_closed:
+      {:unprocessable_entity,
+       "The period has not ended yet (UTC), so its statement cannot be finalized."},
     reversal_exceeds_remaining:
       {:unprocessable_entity, "The award has fewer points left to reverse."},
     statement_inconsistent:

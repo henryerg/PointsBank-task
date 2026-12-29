@@ -3,17 +3,17 @@
 PointsBank is a modular monolith. The domain is divided into bounded contexts,
 written as Phoenix contexts, and the web layer only delivers them over HTTP.
 
-**Status:** all contexts are implemented, except that statements cannot be finalized yet. The frontend features are designed here.
+**Status:** all contexts are implemented. The frontend features are designed here.
 
 ## Contexts
 
 | Context | Owns | Public functions |
 |---|---|---|
-| Ledger | Accounts, journals, postings, balances, top-ups | `top_up`, `lock_accounts`, `post`, `movements`, `prepaid_balance`, `points_balance`, `balance_before`, `list_top_ups`, `settled_until`, `check_integrity`, `list_balance_discrepancies`, `rebuild_balances`, and functions to open and fetch accounts |
+| Ledger | Accounts, journals, postings, balances, top-ups | `top_up`, `lock_accounts`, `post`, `movements`, `prepaid_balance`, `points_balance`, `balance_before`, `list_top_ups`, `settled_until`, `close_until`, `check_integrity`, `list_balance_discrepancies`, `rebuild_balances`, and functions to open and fetch accounts |
 | Partners | Buyers and their price schedules | `register_buyer`, `fetch_buyer`, `change_email`, `schedule_price`, `price_in_force` |
 | Membership | Members and membership numbers | `enroll_member`, `resolve`, `membership_numbers` |
 | Issuance | Awards and reversals | `award_points`, `reverse_award`, `list_awards`, `list_activity` |
-| Reporting | Statements, reconciliation, notifications | `read_statement`, `reconcile`, `latest_reconciliation` |
+| Reporting | Statements, reconciliation, notifications | `read_statement`, `finalize_statement`, `notify_statement_ready`, `reconcile`, `latest_reconciliation` |
 
 ### Why the boundaries fall here
 
@@ -26,7 +26,8 @@ written as Phoenix contexts, and the web layer only delivers them over HTTP.
   many buyers and belongs to none of them.
 - **Issuance** holds the rules that combine a buyer, a member, a price and the ledger.
 - **Reporting** reads what the others recorded and never changes a balance. It asks Ledger for
-  balances and top-ups, and Issuance for awards and reversals. The checks of the reconciliation belong to Ledger, because they need its tables;
+  balances and top-ups, Issuance for awards and reversals, and Partners for the address of a
+  buyer. The checks of the reconciliation belong to Ledger, because they need its tables;
   Reporting runs them, records the result and raises the alarm.
 
 ## Dependencies
@@ -78,7 +79,7 @@ a second implementation in Elixir would have to be kept in step with it.
 ## Transactions
 
 The context that owns the use case opens the transaction: Issuance for awards and
-reversals, Ledger for top-ups. `Ledger.post` joins the caller's transaction and is
+reversals, Ledger for top-ups, Reporting for finalizing a statement. `Ledger.post` joins the caller's transaction and is
 the only code that writes journals; it raises if there is no transaction. No network call happens inside a transaction.
 
 An operation claims its idempotency key inside its own transaction. The order of locks and
@@ -94,19 +95,44 @@ Every error has the same body, `{"error": {"code": ..., "message": ...}}`, and s
 
 ## External dependencies
 
-The only one is the notifier that tells a buyer a statement is ready. It will be a
-behaviour in Reporting with an email adapter (Mailpit in development) and a Mox
-double. An Oban job calls it, so an unavailable notifier delays the email and does
-not affect the statement.
+The only one is the service that tells a buyer a statement is ready.
+
+| Part | Module in `PointsBank.Reporting` |
+|---|---|
+| Port | `Notifier`, a behaviour. Its errors say what is known: `temporary`, `outcome_unknown` or `permanent` |
+| Message | `StatementReady`, which has no email or SMTP details |
+| Adapter | `EmailNotifier`, with Swoosh over SMTP. It turns SMTP replies into those errors |
+| Test double | `MockNotifier`, defined with Mox |
+
+`config :points_bank, PointsBank.Reporting.Notifier` selects the adapter. The SMTP server comes
+from the environment; in development it is Mailpit.
+
+The SMTP client waits up to 20 minutes for a reply and repeats failures by itself. The adapter
+gives it 30 seconds and turns its repeats off, so that Oban alone decides about retries.
 
 ## Background jobs
 
 | Job | Started by | Attempts | Repeated when |
 |---|---|---|---|
 | `ReconciliationWorker` | Schedule, 02:00 UTC | 5, over about 80 minutes | The check could not be completed |
+| `StatementNotificationWorker` | Finalizing a statement | 12, over about 12 hours | The error is `temporary` or `outcome_unknown` |
 
 Finding discrepancies is a result, not a failure, so that job is not repeated. Finished jobs are
 deleted after 7 days. Jobs of a node that stopped are started again after an hour.
+
+### What is guaranteed about notifications
+
+- The statement, its pending notification and the job commit together. There is no statement
+  without a job and no job without a statement.
+- Delivery is **at least once** within the attempts, not exactly once. A buyer can get a second
+  email if the mail server accepted the first but its answer was lost, or if the process stopped
+  before recording the delivery. SMTP offers no way to rule this out.
+- Every attempt has the same `Message-ID`, made from the ID of the statement. Some mail systems
+  hide duplicates by it.
+- Once a delivery is recorded, running the job again sends nothing.
+- "Delivered" means that the mail server accepted the message, not that somebody received it.
+- A failed notification never affects the statement. `statement_notifications` keeps the status
+  and last error, and the log has an error.
 
 ## Frontend
 

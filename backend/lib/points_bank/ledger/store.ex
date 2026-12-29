@@ -78,7 +78,13 @@ defmodule PointsBank.Ledger.Store do
   Ordering by type takes buyer accounts before member accounts. Every writer uses
   this order, which rules out deadlocks between them.
   """
-  @spec lock_balances([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => non_neg_integer()}
+  @spec lock_balances([Ecto.UUID.t()]) :: [
+          %{
+            account_id: Ecto.UUID.t(),
+            balance: non_neg_integer(),
+            closed_until: DateTime.t() | nil
+          }
+        ]
   def lock_balances(account_ids) do
     query =
       from balance in BalanceRecord,
@@ -87,9 +93,23 @@ defmodule PointsBank.Ledger.Store do
         where: balance.account_id in ^account_ids,
         order_by: [asc: account.type, asc: account.id],
         lock: fragment("FOR UPDATE OF ?", balance),
-        select: {balance.account_id, balance.balance}
+        select: map(balance, [:account_id, :balance, :closed_until])
 
-    query |> Repo.all() |> Map.new()
+    Repo.all(query)
+  end
+
+  @doc "Closes an account up to a moment, unless it is already closed for longer."
+  @spec close_until(Ecto.UUID.t(), DateTime.t()) :: :ok
+  def close_until(account_id, until) do
+    Repo.update_all(
+      from(balance in BalanceRecord,
+        where: balance.account_id == ^account_id,
+        where: is_nil(balance.closed_until) or balance.closed_until < ^until
+      ),
+      set: [closed_until: until]
+    )
+
+    :ok
   end
 
   @spec database_time() :: DateTime.t()

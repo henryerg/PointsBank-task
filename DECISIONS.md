@@ -39,10 +39,35 @@ consecutive periods.
 
 ### When is a statement ready?
 
-**Decision:** a monthly job generates each buyer's statement and notifies them. Reading
-a statement for any other period is possible and does not notify.
-**Alternative:** notify on every request.
-**Why:** someone reading a statement does not need an email saying that it exists.
+**Decision:** when somebody finalizes it with `POST`, after the period has ended. `GET` shows any
+period without storing anything or notifying anybody.
+**Alternative:** a monthly job that finalizes every buyer's statement.
+**Why:** the brief does not say that periods are months. A schedule can be added later by calling
+the same function.
+**Cost:** nobody is notified until somebody asks for the statement.
+
+### Are finalized statements stored?
+
+**Decision:** yes, as one immutable row that contains its entries.
+**Alternative:** calculate them each time, which gives the same figures because the ledger is
+immutable.
+**Why:** the document a buyer was notified about stays as it was even if the code that builds
+statements changes. One row can be protected completely; entries in a table of their own could
+be added to later.
+**Cost:** a copy of ledger figures, and large statements are large rows.
+
+### Does finalizing a statement need an idempotency key?
+
+**Decision:** no, unlike every other `POST`.
+**Alternative:** require one for uniformity.
+**Why:** buyer and period already identify the statement, so a key could only add a conflict.
+
+### What if we cannot tell whether an email was sent?
+
+**Decision:** send it again.
+**Alternative:** stop and leave it to a person.
+**Why:** a second identical email does little harm; a buyer who is never told does not look.
+For a payment the answer would be the opposite.
 
 ### What does reconciliation do about a discrepancy?
 
@@ -60,7 +85,7 @@ the same request.
 
 ### Is the idempotency key optional?
 
-**Decision:** no. Every `POST` requires one.
+**Decision:** no. Every `POST` that moves money or points requires one.
 **Alternative:** accept requests without a key.
 **Why:** without a key, a client that gets no answer cannot find out whether it was charged.
 Requiring it later would break clients.
@@ -173,12 +198,26 @@ account in one transaction, so neither exists alone.
 
 ### Dependencies arrive with their first use
 
-**Decision:** Mox, Swoosh, TanStack Query, React Hook Form and Zod are not
-installed yet.
+**Decision:** TanStack Query, React Hook Form and Zod are not installed yet. Mox and Swoosh
+arrived with the notifications.
 **Alternative:** install the whole stack now.
 **Why:** each addition will appear in the commit that needs it.
 
 ## Changes of direction
+
+### Statements: from a monthly job to finalizing on request
+
+The design in `9cb5830` had a monthly job that generated and announced statements. That assumed
+monthly periods, which the brief does not mention, and gave no way to finalize another one.
+Finalizing is now an operation of its own. This changed in the commit that adds it.
+
+### Statement cutoff: from a shared lock to a closed account
+
+The same design had a statement hold a shared lock on the buyer's balance while reading. That
+blocks awards for as long as a statement is being read, and protects a closed period only as long
+as the clock is never set back. Reading now takes the lock only to find a safe cutoff, and
+finalizing closes the account until the end of the period. Reading changed in `eee0c0f` and
+closing in the commit that adds finalizing.
 
 ### Posting: from one step to lock, decide, post
 

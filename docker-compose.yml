@@ -18,6 +18,11 @@ x-backend: &backend
     POOL_SIZE: ${POOL_SIZE:-10}
     PHX_HOST: ${PHX_HOST:-localhost}
     SECRET_KEY_BASE: ${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in .env}
+    SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST in .env}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_USERNAME: ${SMTP_USERNAME:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    MAIL_FROM: ${MAIL_FROM:?Set MAIL_FROM in .env}
 
 services:
   db:
