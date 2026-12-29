@@ -1,0 +1,9 @@
+_build/
+deps/
+cover/
+doc/
+test/
+erl_crash.dump
+.git
+Dockerfile
+.dockerignore

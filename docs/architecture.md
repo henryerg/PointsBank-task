@@ -1,0 +1,91 @@
+# Architecture
+
+PointsBank is a modular monolith. The domain is divided into bounded contexts,
+written as Phoenix contexts, and the web layer only delivers them over HTTP.
+
+**Status:** the layering and its enforcement exist. The five contexts are designed
+here and will be added one at a time.
+
+## Contexts
+
+| Context | Owns | Planned public functions |
+|---|---|---|
+| Ledger | Accounts, journals, postings, balances, top-ups | `open_account`, `top_up`, `post`, `balance`, `entries` |
+| Partners | Buyers and their price schedules | `register_buyer`, `schedule_price`, `price_in_force` |
+| Membership | Members and membership numbers | `enroll_member`, `resolve` |
+| Issuance | Awards and reversals | `award_points`, `reverse_award`, `award_details` |
+| Reporting | Statements, reconciliation, notifications | `statement`, `reconcile` |
+
+### Why the boundaries fall here
+
+- **Ledger** knows accounts and postings, not why value moves. It can therefore
+  guarantee balance on its own. Top-ups live here because they involve no pricing,
+  member or award.
+- **Partners** owns price because price is negotiated with a buyer. It answers
+  "what is the price now?" and never sees an award.
+- **Membership** is separate from Partners because one member receives points from
+  many buyers and belongs to none of them.
+- **Issuance** holds the rules that combine a buyer, a member, a price and the ledger.
+- **Reporting** reads what the others recorded and never changes a balance.
+
+## Dependencies
+
+```
+PointsBankWeb ──> public context modules
+Reporting     ──> Issuance, Partners, Ledger
+Issuance      ──> Partners, Membership, Ledger
+Partners      ──> Ledger
+Membership    ──> Ledger
+Ledger        ──> no other context
+```
+
+Partners and Membership depend on Ledger because registering a buyer or enrolling a
+member opens its account. An unknown buyer therefore has no account, and Ledger can
+reject a top-up without knowing about buyers.
+
+Contexts exchange IDs and plain structs, never Ecto schemas. There are no foreign
+keys between tables of different contexts.
+
+The [`boundary`](https://hexdocs.pm/boundary) compiler checks the declared
+dependencies. A forbidden call is a warning, and `mix precommit` and the production
+image build treat warnings as errors. `PointsBank.Repo` is a boundary of its own, so
+the web layer cannot query the database.
+
+## Layers inside a context
+
+| Layer | Contents | May use |
+|---|---|---|
+| Functional core | Journal balancing, award cost, refund allocation, price selection | Plain data and `Decimal` |
+| Imperative shell | The context module: transactions, locks, side effects | Core, persistence, public functions of allowed contexts |
+| Persistence | Private Ecto schemas and queries | `PointsBank.Repo` |
+
+The core receives the time as an argument and never reads a clock. Changesets check
+the shape of data; business rules belong in the core.
+
+## Transactions
+
+The context that owns the use case opens the transaction: Issuance for awards and
+reversals, Ledger for top-ups. `Ledger.post` joins the caller's transaction and is
+the only code that writes journals. No network call happens inside a transaction.
+
+Idempotency is a small shared module, not a context. It claims the key inside the
+transaction of the operation it protects.
+
+## External dependencies
+
+The only one is the notifier that tells a buyer a statement is ready. It will be a
+behaviour in Reporting with an email adapter (Mailpit in development) and a Mox
+double. An Oban job calls it, so an unavailable notifier delays the email and does
+not affect the statement.
+
+## Frontend
+
+The two features, `awards` and `statements`, will each have a directory under
+`frontend/src/features/` with a domain model free of React and HTTP, an API adapter
+that maps responses to that model, and the components. `frontend/src/app/` holds the
+shell. The frontend displays amounts from the API and never recalculates them.
+
+## Runtime
+
+nginx serves the compiled frontend and proxies `/api` to Phoenix; Vite does the same
+in development. The browser sees one origin, so CORS is not needed.
