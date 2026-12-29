@@ -206,10 +206,10 @@ account in one transaction, so neither exists alone.
 
 ### Dependencies arrive with their first use
 
-**Decision:** TanStack Query, React Hook Form and Zod are not installed yet. Mox and Swoosh
-arrived with the notifications.
-**Alternative:** install the whole stack now.
-**Why:** each addition will appear in the commit that needs it.
+**Decision:** a library is installed in the commit that first uses it: Mox and Swoosh with the
+notifications, TanStack Query and Zod with the frontend features.
+**Alternative:** install the whole planned stack at the start.
+**Why:** each addition can be judged together with the code that needs it.
 
 ## Changes of direction
 

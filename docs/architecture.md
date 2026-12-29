@@ -136,10 +136,46 @@ deleted after 7 days. Jobs of a node that stopped are started again after an hou
 
 ## Frontend
 
-The two features, `awards` and `statements`, will each have a directory under
-`frontend/src/features/` with a domain model free of React and HTTP, an API adapter
-that maps responses to that model, and the components. `frontend/src/app/` holds the
-shell. The frontend displays amounts from the API and never recalculates them.
+```
+frontend/src/
+  app/                  layout, navigation, query client, and the choice of adapters
+  shared/               HTTP client, money and time formats, buyer selection, basic components
+  test/                 the simulated API
+```
+
+The two features, `awards` and `statements`, will each have a directory under `features/` with
+these layers:
+
+| Layer | Contents | May not import |
+|---|---|---|
+| `domain` | Types, validation of input, periods, explanations of refusals | Anything outside its directory |
+| `application` | The gateway interface, and hooks that use it through TanStack Query | `infrastructure`, the HTTP client |
+| `infrastructure` | The gateway over HTTP, and Zod schemas that check and map responses | |
+| `ui` | Components | `infrastructure`, the HTTP client |
+
+`npm run lint` checks the last column, and that only `shared/http/httpClient.ts` calls `fetch`.
+`app/composition.ts` is the only place that connects gateways to their HTTP adapters.
+
+Choosing a buyer is in `shared` because both features will need it and neither owns it.
+
+The interface shows amounts and totals as the API sends them. It only formats them, from the
+digits of the whole number of cents, because dividing by 100 is inexact for large amounts.
+
+### Failed requests
+
+`ApiError` says what is known about a failed request:
+
+| Kind | Meaning | Did it take effect? |
+|---|---|---|
+| `rejected` | A 4xx answer | No |
+| `server_error`, `no_response`, `invalid_response` | A 5xx answer, no answer within 15 seconds, or an unreadable one | Unknown |
+
+A request with an unknown outcome is repeated once automatically. A refused one is not.
+
+### Configuration
+
+`VITE_API_BASE_URL` is optional and set when the frontend is built; the default is `/api/v1` on
+the same origin, which is what both Compose stacks use. Everything in a `VITE_` variable is readable in the browser, so none may contain a secret.
 
 ## Runtime
 

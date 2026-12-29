@@ -190,6 +190,30 @@ development it appears in Mailpit. Buyers registered before addresses existed ne
 `PointsBank.Partners.change_email/2` first. What is guaranteed is in
 [docs/architecture.md](docs/architecture.md#what-is-guaranteed-about-notifications).
 
+## Architecture
+
+The backend is a modular monolith with five contexts:
+
+| Context | Responsibility |
+|---|---|
+| Ledger | Accounts, balanced journals and balances. It does not know why value moves |
+| Partners | Buyers and their prices, which are negotiated per buyer |
+| Membership | Members, who belong to no buyer |
+| Issuance | Awards and reversals, which combine the three above |
+| Reporting | Statements, reconciliation and notifications. It never changes a balance |
+
+The compiler checks which context may call which. The reasons for these boundaries, and the
+structure of the frontend, are in [docs/architecture.md](docs/architecture.md).
+
+## What is mocked
+
+- **The notifier**, at its Elixir behaviour, because it is the only external service. Its real
+  adapter is tested against a small mail server on localhost.
+- **The network**, in frontend tests. Everything from the components to the HTTP client is real.
+
+PostgreSQL is never mocked, because locks and constraints are part of what is tested. Details are
+in [docs/testing-strategy.md](docs/testing-strategy.md).
+
 ## Repository
 
 | Path | Contents |

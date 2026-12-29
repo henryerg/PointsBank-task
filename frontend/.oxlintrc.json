@@ -3,6 +3,48 @@
   "plugins": ["react", "typescript", "oxc"],
   "rules": {
     "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
+    "react/only-export-components": ["warn", { "allowConstantExport": true }],
+    "no-restricted-globals": [
+      "error",
+      { "name": "fetch", "message": "Only shared/http/httpClient.ts may call fetch." }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/shared/http/httpClient.ts"],
+      "rules": { "no-restricted-globals": "off" }
+    },
+    {
+      "files": ["src/features/*/domain/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["react", "react-dom", "zod", "@tanstack/*", "**/shared/**", "**/application/**", "**/infrastructure/**", "**/ui/**"],
+                "message": "The domain depends on nothing outside its own directory."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/*/application/**", "src/features/*/ui/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/infrastructure/**", "**/httpClient.ts"],
+                "message": "Use the gateway interface. Adapters are chosen in app/composition.ts."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

@@ -1,0 +1,13 @@
+import { createHttpBuyersGateway } from '../shared/buyers/httpBuyersGateway.ts'
+import { createHttpClient } from '../shared/http/httpClient.ts'
+
+/** Connects the features to their adapters. Nothing else knows which adapters are used. */
+export function composeDependencies(apiBaseUrl: string) {
+  const http = createHttpClient(apiBaseUrl)
+
+  return {
+    buyers: createHttpBuyersGateway(http),
+  }
+}
+
+export type Dependencies = ReturnType<typeof composeDependencies>

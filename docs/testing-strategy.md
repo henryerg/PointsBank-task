@@ -5,6 +5,8 @@ so it is used for real and never mocked.
 
 ## What exists
 
+### Backend
+
 | Test | Shows |
 |---|---|
 | `ledger/posting_test.exs`, `ledger/journal_test.exs` | Amounts, directions, units and balancing in each book; property-based |
@@ -25,15 +27,25 @@ so it is used for real and never mocked.
 | `reporting/email_notifier_test.exs` | The real adapter against a mail server on localhost that refuses, disconnects or goes silent |
 | `*_controller*_test.exs` | Status codes and bodies of the API |
 | `error_json_test.exs` | Unhandled errors have the common format |
-| `App.test.tsx` | The frontend renders, and the test setup works |
 
 The commands are in the [README](../README.md#tests-and-checks).
+
+### Frontend
+
+| Test in `frontend/src/` | Shows |
+|---|---|
+| `shared/http/httpClient.test.ts` | Errors, timeouts, cancellation and unexpected responses |
+| `shared/money/formatMoney.test.ts` | Exact formatting up to 2^53 − 1 |
+| `app/App.test.tsx` | Choosing a buyer |
+
+No test in the repository uses a real browser or connects the frontend to the real backend. A
+change of the API's format is therefore not noticed by the frontend tests.
 
 ## What will be added with each feature
 
 | Kind | Covers | How |
 |---|---|---|
-| Frontend | Domain model, mapping, form and error states | Vitest and React Testing Library with a fake API adapter |
+| Frontend features | Domain model, mapping, form and error states | Vitest and React Testing Library with the simulated API |
 
 ## Tests that need real commits
 
@@ -51,9 +63,13 @@ public function accepts a date. `without_triggers/1` is for tests that damage da
 
 ## What is mocked
 
-Only the notifier, at its behaviour, with Mox. The job's reaction to each outcome can then be
+In the backend, only the notifier, at its behaviour, with Mox. The job's reaction to each outcome can then be
 tested without mail.
 
 The email adapter is not mocked in its own test. `PointsBank.SmtpServer` is a small mail server
 that the test starts on localhost, so the real SMTP client runs into real timeouts and lost
 connections. Authentication and TLS are not covered by any test.
+
+In the frontend, only the network. `test/fakeApi.ts` replaces `fetch`, so a test of a page runs the
+real components, hooks, mapping and HTTP client. A fake gateway would skip the code that decides
+whether an outcome is known.
