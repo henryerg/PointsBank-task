@@ -1,5 +1,7 @@
+import { createHttpAwardsGateway } from '../features/awards/infrastructure/httpAwardsGateway.ts'
 import { createHttpBuyersGateway } from '../shared/buyers/httpBuyersGateway.ts'
 import { createHttpClient } from '../shared/http/httpClient.ts'
+import { OperationKeys } from '../shared/operation/OperationKeys.ts'
 
 /** Connects the features to their adapters. Nothing else knows which adapters are used. */
 export function composeDependencies(apiBaseUrl: string) {
@@ -7,6 +9,8 @@ export function composeDependencies(apiBaseUrl: string) {
 
   return {
     buyers: createHttpBuyersGateway(http),
+    awards: createHttpAwardsGateway(http),
+    operationKeys: new OperationKeys(),
   }
 }
 

@@ -3,7 +3,8 @@
 The points bank of a prepaid loyalty programme. Buyers prepay in EUR and award
 points to members; every balance comes from a double-entry ledger.
 
-**Status:** the backend is complete. The frontend features are designed but not implemented.
+**Status:** the backend and the awards feature of the frontend are complete. Statements have no
+interface yet.
 
 ## Setup
 
@@ -56,6 +57,19 @@ succeeds. There is no TLS: it is expected to terminate in front of this stack.
 The two stacks have separate project names, containers and databases, so both can
 run at once. Stop either one with the same `-f` arguments and `down`. Adding `-v`
 also deletes its database. All ports can be changed in `.env`.
+
+## Using the interface
+
+Choose a buyer at the top. The example buyers start without a
+balance, so [top one up](#api) first. The example members are `MEMBER0001` and `MEMBER0002`.
+
+- **Awards:** award points by membership number, see the latest awards and the prepaid balance,
+  and reverse some or all points of an award.
+
+If an answer never arrives, the interface says that the outcome is unknown. Submitting the same
+values again is then safe, unless the page was reloaded in between: check the list of awards first.
+
+The production-oriented stack starts without buyers.
 
 ## Tests and checks
 
@@ -213,6 +227,23 @@ structure of the frontend, are in [docs/architecture.md](docs/architecture.md).
 
 PostgreSQL is never mocked, because locks and constraints are part of what is tested. Details are
 in [docs/testing-strategy.md](docs/testing-strategy.md).
+
+## Trade-offs
+
+The reasons are in [DECISIONS.md](DECISIONS.md). The ones that matter most:
+
+- Balances are stored as well as derived. That lets the database reject overdrafts, and costs a
+  nightly comparison with the postings.
+- Buyers can split awards so that each costs less than half a cent and is free. Real use needs a
+  minimum award.
+- A buyer can get the same email twice, because SMTP cannot confirm a delivery whose answer was lost.
+- Nobody is authenticated, and the list of buyers is visible to every client.
+
+With more time:
+
+- Keep unanswered idempotency keys across page reloads.
+- Page the entries of large statements.
+- Run the browser checks automatically; so far they were made by hand.
 
 ## Repository
 

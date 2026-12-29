@@ -211,6 +211,21 @@ notifications, TanStack Query and Zod with the frontend features.
 **Alternative:** install the whole planned stack at the start.
 **Why:** each addition can be judged together with the code that needs it.
 
+### The interface does not predict the cost of an award
+
+**Decision:** the cost is shown after the award.
+**Alternative:** calculate it in the browser, or add an endpoint for quotes.
+**Why:** a second calculation could differ from the ledger, and the brief asks for no quotes.
+**Cost:** an operator learns the price only by awarding.
+
+### Unanswered operations keep their key in memory
+
+**Decision:** the key is remembered per content until the API answers.
+**Alternatives:** a new key per click, or keys in the browser's storage.
+**Why:** a new key per click could award twice after a timeout. Stored keys would survive a reload,
+but need rules for when an old one expires.
+**Cost:** after a reload, the operator has to look at the list of awards before trying again.
+
 ## Changes of direction
 
 ### Statements: from a monthly job to finalizing on request

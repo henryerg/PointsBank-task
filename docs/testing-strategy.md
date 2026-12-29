@@ -34,18 +34,16 @@ The commands are in the [README](../README.md#tests-and-checks).
 
 | Test in `frontend/src/` | Shows |
 |---|---|
+| `features/*/domain/domain.test.ts` | Validation and explanations of refusals |
+| `features/awards/infrastructure/httpAwardsGateway.test.ts` | Paths, bodies, keys and mapping to the domain |
+| `features/awards/ui/AwardsPage.test.tsx` | Awarding, full and partial reversals, refusals, conflicts, double clicks, and keys after a lost answer |
 | `shared/http/httpClient.test.ts` | Errors, timeouts, cancellation and unexpected responses |
 | `shared/money/formatMoney.test.ts` | Exact formatting up to 2^53 − 1 |
+| `shared/operation/OperationKeys.test.ts` | When a key is repeated and when it is new |
 | `app/App.test.tsx` | Choosing a buyer |
 
 No test in the repository uses a real browser or connects the frontend to the real backend. A
 change of the API's format is therefore not noticed by the frontend tests.
-
-## What will be added with each feature
-
-| Kind | Covers | How |
-|---|---|---|
-| Frontend features | Domain model, mapping, form and error states | Vitest and React Testing Library with the simulated API |
 
 ## Tests that need real commits
 

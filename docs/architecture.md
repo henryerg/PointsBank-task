@@ -3,7 +3,7 @@
 PointsBank is a modular monolith. The domain is divided into bounded contexts,
 written as Phoenix contexts, and the web layer only delivers them over HTTP.
 
-**Status:** all contexts are implemented. The frontend features are designed here.
+**Status:** implemented, except the statements feature of the frontend.
 
 ## Contexts
 
@@ -139,12 +139,12 @@ deleted after 7 days. Jobs of a node that stopped are started again after an hou
 ```
 frontend/src/
   app/                  layout, navigation, query client, and the choice of adapters
+  features/awards/      awards and reversals
   shared/               HTTP client, money and time formats, buyer selection, basic components
   test/                 the simulated API
 ```
 
-The two features, `awards` and `statements`, will each have a directory under `features/` with
-these layers:
+Awards has these layers, and statements will have the same:
 
 | Layer | Contents | May not import |
 |---|---|---|
@@ -171,6 +171,14 @@ digits of the whole number of cents, because dividing by 100 is inexact for larg
 | `server_error`, `no_response`, `invalid_response` | A 5xx answer, no answer within 15 seconds, or an unreadable one | Unknown |
 
 A request with an unknown outcome is repeated once automatically. A refused one is not.
+
+### Idempotency keys
+
+`shared/operation` gives every award and reversal its key. Until the API accepts or refuses the
+operation, submitting the same values sends the same key again. Different values, or the same values after an answer, are a new operation. Keys are kept in
+memory, so reloading the page loses them.
+
+A second click while a request is running does nothing.
 
 ### Configuration
 
