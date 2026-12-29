@@ -124,6 +124,10 @@ defmodule PointsBank.Issuance do
     }
   end
 
+  @doc "The points of an award that have not been reversed."
+  @spec remaining_points(Award.t()) :: non_neg_integer()
+  defdelegate remaining_points(award), to: Award
+
   defp create_award(award_id, buyer_prepaid, command) do
     with {:ok, member} <- Membership.resolve(command.membership_number),
          {:ok, member_points} <- Ledger.fetch_member_account(member.id),

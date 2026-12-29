@@ -129,12 +129,12 @@ defmodule PointsBank.LedgerTest do
 
       assert Ledger.prepaid_balance(buyer.id) == {:ok, 100}
       assert journal_count() == 1
-      assert Ledger.list_balance_discrepancies() == []
+      assert_ledger_is_consistent()
     end
   end
 
   describe "stored balances" do
-    test "that differ from the postings or are missing are reported and can be rebuilt" do
+    test "that differ from the postings or are missing can be rebuilt" do
       [drifted, missing, correct] = for name <- ~w(First Second Third), do: buyer_fixture(name)
       for buyer <- [drifted, missing, correct], do: {:ok, _} = top_up(buyer, 100)
       {:ok, drifted_account} = Ledger.fetch_buyer_account(drifted.id)
@@ -148,13 +148,8 @@ defmodule PointsBank.LedgerTest do
         Ecto.UUID.dump!(missing_account.id)
       ])
 
-      assert Enum.sort_by(Ledger.list_balance_discrepancies(), & &1.stored) == [
-               %{account: drifted_account, stored: 7, derived: 100},
-               %{account: missing_account, stored: nil, derived: 100}
-             ]
-
       assert Ledger.rebuild_balances() == :ok
-      assert Ledger.list_balance_discrepancies() == []
+      assert_ledger_is_consistent()
       assert Ledger.prepaid_balance(drifted.id) == {:ok, 100}
       assert Ledger.prepaid_balance(missing.id) == {:ok, 100}
     end

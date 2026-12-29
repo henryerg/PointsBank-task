@@ -12,7 +12,7 @@ defmodule PointsBank.Ledger.ConcurrencyTest do
     assert length(Enum.uniq(balances)) == 20
     assert Enum.max(balances) == Enum.sum(1..20)
     assert committed(fn -> Ledger.prepaid_balance(buyer.id) end) == {:ok, Enum.sum(1..20)}
-    assert committed(&Ledger.list_balance_discrepancies/0) == []
+    committed(&assert_ledger_is_consistent/0)
   end
 
   test "journals of one buyer are dated in the order in which they changed the balance" do
@@ -50,7 +50,7 @@ defmodule PointsBank.Ledger.ConcurrencyTest do
     end)
 
     assert committed(fn -> Ledger.prepaid_balance(buyer.id) end) == {:ok, 16}
-    assert committed(&Ledger.list_balance_discrepancies/0) == []
+    committed(&assert_ledger_is_consistent/0)
   end
 
   test "simultaneous top-ups with the same key are recorded once" do

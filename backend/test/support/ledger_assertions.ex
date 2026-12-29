@@ -7,11 +7,12 @@ defmodule PointsBank.LedgerAssertions do
 
   import ExUnit.Assertions
 
-  alias PointsBank.{Ledger, Repo}
+  alias PointsBank.Ledger.IntegrityCheck
+  alias PointsBank.Repo
 
   @doc """
   Asserts that both books close, that the programme owes exactly what it was paid, and
-  that every stored balance equals its postings.
+  that the reconciliation finds nothing wrong.
   """
   def assert_ledger_is_consistent do
     totals = totals_by_account_type()
@@ -19,7 +20,7 @@ defmodule PointsBank.LedgerAssertions do
     assert totals["programme_cash"] == totals["buyer_prepaid"] + totals["member_obligation"]
     assert totals["points_issued"] == totals["member_points"]
     assert Enum.all?(totals, fn {_type, total} -> total >= 0 end)
-    assert Ledger.list_balance_discrepancies() == []
+    assert IntegrityCheck.run().discrepancies == []
   end
 
   @doc "The balance of all accounts of each type, positive on the type's normal side."

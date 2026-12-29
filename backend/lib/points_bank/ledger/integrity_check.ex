@@ -121,7 +121,7 @@ defmodule PointsBank.Ledger.IntegrityCheck do
   @spec run() :: report()
   def run do
     %{rows: [[checked_at, journal_count, account_count]]} =
-      Repo.query!("""
+      query!("""
       SELECT clock_timestamp(),
         (SELECT count(*) FROM ledger_journals),
         (SELECT count(*) FROM ledger_accounts)
@@ -136,8 +136,7 @@ defmodule PointsBank.Ledger.IntegrityCheck do
   end
 
   defp find_discrepancies(sql) do
-    # The job that runs this has its own time limit.
-    %{columns: columns, rows: rows} = Repo.query!(sql, [], timeout: :infinity)
+    %{columns: columns, rows: rows} = query!(sql)
     columns = Enum.map(columns, &String.to_existing_atom/1)
 
     for row <- rows do
@@ -145,6 +144,9 @@ defmodule PointsBank.Ledger.IntegrityCheck do
       Map.merge(Map.new(@fields, &{&1, nil}), found)
     end
   end
+
+  # The job that runs this has its own time limit.
+  defp query!(sql), do: Repo.query!(sql, [], timeout: :infinity)
 
   defp to_plain(column, <<_::128>> = id) when column in [:journal_id, :account_id, :owner_id],
     do: Ecto.UUID.load!(id)

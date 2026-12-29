@@ -41,12 +41,6 @@ defmodule PointsBank.Ledger do
           balance_cents: non_neg_integer()
         }
 
-  @type discrepancy :: %{
-          account: Account.t(),
-          stored: integer() | nil,
-          derived: integer()
-        }
-
   @type integrity_report :: IntegrityCheck.report()
   @type integrity_discrepancy :: IntegrityCheck.discrepancy()
 
@@ -114,8 +108,8 @@ defmodule PointsBank.Ledger do
   every one still to come. Use it for whatever has to agree with the journal, such as
   the price of an award.
 
-  The time is never earlier than the end of a closed period, even if the clock of the
-  database is set back.
+  This assumes that the clock of the database is not set back. If it is, the time is
+  still never earlier than the end of a closed period.
 
   Lock all accounts of an operation in one call, which takes them in a fixed order.
   """
@@ -212,14 +206,6 @@ defmodule PointsBank.Ledger do
   def points_balance(member_id) do
     find_owned(member_id, &Store.get_balance(:member_points, &1), :member_not_found)
   end
-
-  @doc """
-  Compares every stored balance with its postings and returns those that differ.
-
-  It reads a single snapshot, so it is correct while journals are being posted.
-  """
-  @spec list_balance_discrepancies() :: [discrepancy()]
-  def list_balance_discrepancies, do: Store.list_balance_discrepancies()
 
   @doc """
   Checks the whole ledger, without relying on the constraints that protect it, and

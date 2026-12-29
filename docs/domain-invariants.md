@@ -143,6 +143,11 @@ earlier, and `Ledger.lock_accounts/1` never returns an earlier time. Finalized s
 therefore do not depend on a clock that is never set back. No function accepts a date for a
 top-up, award or reversal, so none can be backdated.
 
+Until a period is finalized, both statements above assume that the clock of the database is not
+set back. If it is, a journal can be dated before one that was committed earlier: the statement of
+a closed period can still gain an entry, and a repeated top-up can report another balance. No
+balance becomes wrong, because balances do not depend on dates.
+
 ## Reconciliation
 
 Every night `Ledger.check_integrity/0` checks the ledger with queries that share no code with the
@@ -171,8 +176,7 @@ in the same transaction as its postings. The postings are the source of truth an
 stored balance is derived from them. It provides a row to lock, a constraint against negative balances, and
 something for the nightly reconciliation to check. Statements read only postings.
 
-`Ledger.list_balance_discrepancies/0` returns every stored balance that is missing or
-differs from its postings, and the reconciliation reports them.
+The reconciliation reports every stored balance that is missing or differs from its postings.
 `Ledger.rebuild_balances/0` recomputes all of them.
 
 The other accounts have no stored balance: every award would have to lock the same row.

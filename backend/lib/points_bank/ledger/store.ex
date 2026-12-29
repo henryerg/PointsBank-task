@@ -219,26 +219,6 @@ defmodule PointsBank.Ledger.Store do
     |> Repo.all()
   end
 
-  @doc "Accounts whose stored balance is missing or differs from their postings."
-  @spec list_balance_discrepancies() :: [
-          %{account: Account.t(), stored: integer() | nil, derived: integer()}
-        ]
-  def list_balance_discrepancies do
-    query =
-      from account in AccountRecord,
-        join: derived in subquery(derived_balances()),
-        on: derived.account_id == account.id,
-        left_join: stored in BalanceRecord,
-        on: stored.account_id == account.id,
-        where: fragment("? IS DISTINCT FROM ?", stored.balance, derived.balance),
-        order_by: [asc: account.type, asc: account.id],
-        select: {account, stored.balance, derived.balance}
-
-    for {record, stored, derived} <- Repo.all(query) do
-      %{account: to_account(record), stored: stored, derived: derived}
-    end
-  end
-
   @doc """
   Replaces every stored balance with the one derived from the postings.
 

@@ -1,4 +1,5 @@
 defmodule PointsBankWeb.AwardJSON do
+  alias PointsBank.Issuance
   alias PointsBankWeb.{PriceFormat, ReversalJSON}
 
   def index(%{awards: awards, next_cursor: next_cursor}) do
@@ -25,7 +26,7 @@ defmodule PointsBankWeb.AwardJSON do
 
   defp with_reversals(award) do
     Map.merge(data(award), %{
-      remaining_points: award.points - Enum.sum_by(award.reversals, & &1.points),
+      remaining_points: Issuance.remaining_points(award),
       reversals: Enum.map(award.reversals, &ReversalJSON.data/1)
     })
   end
