@@ -3,17 +3,17 @@
 PointsBank is a modular monolith. The domain is divided into bounded contexts,
 written as Phoenix contexts, and the web layer only delivers them over HTTP.
 
-**Status:** all contexts are implemented except for the parts of Reporting marked *planned*. The frontend features are designed here.
+**Status:** all contexts are implemented, except that statements cannot be finalized yet. The frontend features are designed here.
 
 ## Contexts
 
 | Context | Owns | Public functions |
 |---|---|---|
-| Ledger | Accounts, journals, postings, balances, top-ups | `top_up`, `lock_accounts`, `post`, `movements`, `prepaid_balance`, `points_balance`, `balance_before`, `list_top_ups`, `settled_until`, `list_balance_discrepancies`, `rebuild_balances`, and functions to open and fetch accounts |
+| Ledger | Accounts, journals, postings, balances, top-ups | `top_up`, `lock_accounts`, `post`, `movements`, `prepaid_balance`, `points_balance`, `balance_before`, `list_top_ups`, `settled_until`, `check_integrity`, `list_balance_discrepancies`, `rebuild_balances`, and functions to open and fetch accounts |
 | Partners | Buyers and their price schedules | `register_buyer`, `fetch_buyer`, `change_email`, `schedule_price`, `price_in_force` |
 | Membership | Members and membership numbers | `enroll_member`, `resolve`, `membership_numbers` |
 | Issuance | Awards and reversals | `award_points`, `reverse_award`, `list_awards`, `list_activity` |
-| Reporting | Statements, reconciliation, notifications | `read_statement`. *Planned:* finalizing statements, notifications and reconciliation |
+| Reporting | Statements, reconciliation, notifications | `read_statement`, `reconcile`, `latest_reconciliation` |
 
 ### Why the boundaries fall here
 
@@ -26,7 +26,8 @@ written as Phoenix contexts, and the web layer only delivers them over HTTP.
   many buyers and belongs to none of them.
 - **Issuance** holds the rules that combine a buyer, a member, a price and the ledger.
 - **Reporting** reads what the others recorded and never changes a balance. It asks Ledger for
-  balances and top-ups, and Issuance for awards and reversals.
+  balances and top-ups, and Issuance for awards and reversals. The checks of the reconciliation belong to Ledger, because they need its tables;
+  Reporting runs them, records the result and raises the alarm.
 
 ## Dependencies
 
@@ -44,6 +45,9 @@ Ledger        ──> no other context
 Partners and Membership depend on Ledger because registering a buyer or enrolling a
 member opens its account. An unknown buyer therefore has no account, and Ledger can
 reject a top-up without knowing about buyers.
+
+`Repo.snapshot/1` runs several queries on one consistent view of the database. Only the
+reconciliation needs it.
 
 Contexts exchange IDs and plain structs, never Ecto schemas. There are no foreign
 keys between tables of different contexts.
@@ -94,6 +98,15 @@ The only one is the notifier that tells a buyer a statement is ready. It will be
 behaviour in Reporting with an email adapter (Mailpit in development) and a Mox
 double. An Oban job calls it, so an unavailable notifier delays the email and does
 not affect the statement.
+
+## Background jobs
+
+| Job | Started by | Attempts | Repeated when |
+|---|---|---|---|
+| `ReconciliationWorker` | Schedule, 02:00 UTC | 5, over about 80 minutes | The check could not be completed |
+
+Finding discrepancies is a result, not a failure, so that job is not repeated. Finished jobs are
+deleted after 7 days. Jobs of a node that stopped are started again after an hour.
 
 ## Frontend
 

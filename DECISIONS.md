@@ -44,6 +44,13 @@ a statement for any other period is possible and does not notify.
 **Alternative:** notify on every request.
 **Why:** someone reading a statement does not need an email saying that it exists.
 
+### What does reconciliation do about a discrepancy?
+
+**Decision:** record it and log an error.
+**Alternative:** repair stored balances from the postings.
+**Why:** a silent repair hides the bug that caused the drift. `Ledger.rebuild_balances/0` exists
+for when somebody has decided.
+
 ### What does an idempotency key cover?
 
 **Decision:** one buyer, one operation, and only if it succeeded. Failures are not stored.

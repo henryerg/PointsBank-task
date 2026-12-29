@@ -19,8 +19,8 @@ so it is used for real and never mocked.
 | `ledger/concurrency_test.exs` | Locking, with separate connections |
 | `reporting/statement_test.exs` | Periods, totals, order and states of statements, without a database; property-based |
 | `reporting/statements_test.exs` | Balances, several prices, fractions of cents, reversals across periods |
-| `reporting/concurrency_test.exs` | The cutoff, and reading during writes |
-| `oban_test.exs` | The migrated schema accepts durable jobs |
+| `reporting/concurrency_test.exs` | The cutoff, and reconciliation during writes |
+| `reporting/reconciliation_test.exs` | Every kind of discrepancy, caused on purpose, and that none is repaired |
 | `*_controller*_test.exs` | Status codes and bodies of the API |
 | `error_json_test.exs` | Unhandled errors have the common format |
 | `App.test.tsx` | The frontend renders, and the test setup works |
@@ -31,7 +31,7 @@ The commands are in the [README](../README.md#tests-and-checks).
 
 | Kind | Covers | How |
 |---|---|---|
-| Jobs | Reconciliation drift, notification retries | `Oban.Testing` and a Mox notifier |
+| Jobs | Notification retries | `Oban.Testing` and a Mox notifier |
 | Frontend | Domain model, mapping, form and error states | Vitest and React Testing Library with a fake API adapter |
 
 ## Tests that need real commits
@@ -46,7 +46,7 @@ deletes the data afterwards, for which it disables the append-only triggers in i
 transaction. These tests are not async.
 
 Tests of statements for past periods use `backdate/2` from `PointsBank.Fixtures`, because no
-public function accepts a date.
+public function accepts a date. `without_triggers/1` is for tests that damage data on purpose.
 
 ## What is mocked
 

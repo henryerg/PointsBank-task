@@ -13,7 +13,7 @@ defmodule PointsBank.Ledger do
 
   alias PointsBank.Idempotency
   alias PointsBank.Idempotency.Request
-  alias PointsBank.Ledger.{Account, Journal, Store, TopUp}
+  alias PointsBank.Ledger.{Account, IntegrityCheck, Journal, Store, TopUp}
   alias PointsBank.Repo
 
   @type locked_accounts :: %{
@@ -46,6 +46,9 @@ defmodule PointsBank.Ledger do
           stored: integer() | nil,
           derived: integer()
         }
+
+  @type integrity_report :: IntegrityCheck.report()
+  @type integrity_discrepancy :: IntegrityCheck.discrepancy()
 
   @doc "Opens the prepaid account of a new buyer."
   @spec open_buyer_account(Ecto.UUID.t()) :: :ok | {:error, :account_already_open}
@@ -193,6 +196,16 @@ defmodule PointsBank.Ledger do
   """
   @spec list_balance_discrepancies() :: [discrepancy()]
   def list_balance_discrepancies, do: Store.list_balance_discrepancies()
+
+  @doc """
+  Checks the whole ledger, without relying on the constraints that protect it, and
+  changes nothing.
+
+  All checks read one snapshot, so journals can be posted meanwhile. It cannot be called
+  inside a transaction.
+  """
+  @spec check_integrity() :: integrity_report()
+  def check_integrity, do: Repo.snapshot(&IntegrityCheck.run/0)
 
   @doc "Recomputes every stored balance from the postings. Posting waits until it ends."
   @spec rebuild_balances() :: :ok

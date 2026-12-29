@@ -1,14 +1,14 @@
 defmodule PointsBank.Reporting do
   @moduledoc """
-  Statements for buyers.
+  Statements for buyers, and the nightly reconciliation.
 
   This context reads what the others recorded. It never changes a balance.
   """
 
-  use Boundary, deps: [PointsBank.Issuance, PointsBank.Ledger]
+  use Boundary, deps: [PointsBank.Issuance, PointsBank.Ledger, PointsBank.Repo]
 
   alias PointsBank.{Issuance, Ledger}
-  alias PointsBank.Reporting.{Statement, StatementEntry, StatementPeriod}
+  alias PointsBank.Reporting.{Reconciliation, Statement, StatementEntry, StatementPeriod, Store}
 
   require Logger
 
@@ -25,6 +25,22 @@ defmodule PointsBank.Reporting do
       build_statement(account, period, Ledger.settled_until(account))
     end
   end
+
+  @doc """
+  Checks the whole ledger and records the result. It repairs nothing.
+
+  It cannot be called inside a transaction, because it needs a snapshot of its own.
+  """
+  @spec reconcile() :: Reconciliation.t()
+  def reconcile do
+    reconciliation = Store.insert_reconciliation(Ledger.check_integrity())
+    log_reconciliation(reconciliation)
+    reconciliation
+  end
+
+  @doc "The result of the most recent reconciliation."
+  @spec latest_reconciliation() :: Reconciliation.t() | nil
+  def latest_reconciliation, do: Store.latest_reconciliation()
 
   # `as_of` is a moment before which the buyer's journals can no longer change. Nothing
   # later is read, so the balances and the entries agree although they are read separately.
@@ -93,5 +109,14 @@ defmodule PointsBank.Reporting do
       points: reversal.points,
       eur_per_point: award.eur_per_point
     }
+  end
+
+  defp log_reconciliation(%Reconciliation{discrepancies: []} = reconciliation) do
+    Logger.info("Reconciliation #{reconciliation.id}: no discrepancies")
+  end
+
+  defp log_reconciliation(%Reconciliation{discrepancies: discrepancies} = reconciliation) do
+    counts = discrepancies |> Enum.frequencies_by(& &1.rule) |> inspect()
+    Logger.error("Reconciliation #{reconciliation.id}: discrepancies found: #{counts}")
   end
 end

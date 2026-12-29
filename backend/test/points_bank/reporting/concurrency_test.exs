@@ -1,6 +1,6 @@
 defmodule PointsBank.Reporting.ConcurrencyTest do
   @moduledoc """
-  Statements while other connections commit financial transactions.
+  Statements and reconciliation while other connections commit financial transactions.
   """
 
   use PointsBank.CommittedCase, async: false
@@ -57,6 +57,39 @@ defmodule PointsBank.Reporting.ConcurrencyTest do
       end)
 
     assert Enum.frequencies(results) == %{written: 20, open: 20}
+  end
+
+  test "reconciliation reports no drift while balances are changing" do
+    {buyer, member} =
+      committed(fn -> {funded_buyer_fixture("0.01", 100_000), member_fixture()} end)
+
+    results =
+      committed_in_parallel(1..30, fn
+        n when rem(n, 5) == 0 ->
+          Reporting.reconcile().discrepancies
+
+        _n ->
+          for _ <- 1..5, do: {:ok, _} = award(buyer, member, 10)
+          []
+      end)
+
+    assert Enum.all?(results, &(&1 == []))
+  end
+
+  test "all checks of a reconciliation read the same snapshot" do
+    buyer = committed(fn -> funded_buyer_fixture("0.01", 100) end)
+
+    counts =
+      committed(fn ->
+        Repo.snapshot(fn ->
+          before = Repo.aggregate("ledger_journals", :count)
+          Task.await(Task.async(fn -> committed(fn -> {:ok, _} = top_up(buyer, 5) end) end))
+          {before, Repo.aggregate("ledger_journals", :count)}
+        end)
+      end)
+
+    assert counts == {1, 1}
+    assert committed(fn -> Repo.aggregate("ledger_journals", :count) end) == 2
   end
 
   defp read_january(buyer) do

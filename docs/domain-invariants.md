@@ -15,6 +15,7 @@ The financial model and the rules that hold across contexts.
 | Journal | One immutable, balanced financial event |
 | Posting | One debit or credit within a journal |
 | Statement | A buyer's entries and totals for a period |
+| Discrepancy | A rule of the ledger that the reconciliation found broken |
 
 ## Accounts
 
@@ -134,6 +135,27 @@ Reading a statement releases the lock at once. This relies on a clock that is ne
 No function accepts a date for a
 top-up, award or reversal, so none can be backdated.
 
+## Reconciliation
+
+Every night `Ledger.check_integrity/0` checks the ledger with queries that share no code with the
+domain or the constraints:
+
+| Rule | Holds when |
+|---|---|
+| `journal_without_postings` | Every journal has postings |
+| `unbalanced_journal` | Debits equal credits in every journal and unit |
+| `stored_balance_differs` | Every stored balance exists and equals its postings |
+| `negative_balance` | No buyer or member balance is below zero, stored or summed |
+| `liabilities_differ_from_assets` | Invariants 1 and 2 hold |
+| `reversed_more_than_awarded` | Reversals stay within the points and cost of their award |
+
+All checks read one *repeatable read* snapshot. Journals posted meanwhile are not blocked and not
+visible, so they cannot look like drift.
+
+The result is stored in `reconciliations` with the journals and accounts concerned and the
+expected and actual figures, and discrepancies are logged as an error. Nothing is repaired:
+which side is wrong is a decision for a person.
+
 ## Balances
 
 Each buyer and member account has a stored balance in `ledger_account_balances`, updated
@@ -142,7 +164,7 @@ stored balance is derived from them. It provides a row to lock, a constraint aga
 something for the nightly reconciliation to check. Statements read only postings.
 
 `Ledger.list_balance_discrepancies/0` returns every stored balance that is missing or
-differs from its postings, and the *planned* nightly job will report them.
+differs from its postings, and the reconciliation reports them.
 `Ledger.rebuild_balances/0` recomputes all of them.
 
 The other accounts have no stored balance: every award would have to lock the same row.
@@ -240,7 +262,7 @@ rejects whatever reaches it anyway, for example from a bug or a manual query.
 | New prices do not apply to the past | `Price.validate_new/2` | Not enforced |
 | Prices have at most 8 decimal places | `Price.validate_new/2` | Rounded by the column |
 | Membership numbers are unique | Unique index, reported as an error | Unique index |
-| Stored balances match the postings | `Ledger.post/3` is the only writer | Not enforced; discrepancies can be listed |
+| Stored balances match the postings | `Ledger.post/3` is the only writer | Not enforced; the reconciliation finds differences |
 | Reversals stay within the points and cost of the award | `Award.refund/2` | Trigger `reversal_is_within_original`, also for simultaneous transactions |
 | A reversal involves the accounts of its award | `Exchange`, with the award's member | Same trigger |
 | Only awards can be reversed | Reversals reference an award | Same trigger |

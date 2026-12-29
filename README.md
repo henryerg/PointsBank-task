@@ -3,8 +3,9 @@
 The points bank of a prepaid loyalty programme. Buyers prepay in EUR and award
 points to members; every balance comes from a double-entry ledger.
 
-**Status:** buyers, prices, members, the ledger, top-ups, awards, reversals, and reading
-statements work. Finalizing statements, background jobs and the frontend features are designed but not implemented.
+**Status:** buyers, prices, members, the ledger, top-ups, awards, reversals, reading statements
+and the nightly reconciliation work. Finalizing statements, notifying buyers and the frontend
+features are designed but not implemented.
 
 ## Setup
 
@@ -166,6 +167,17 @@ Errors have a stable `code` and a readable `message`. Some have `details`:
 
 Buyers, prices and members have no endpoints. They are created with
 `PointsBank.Partners` and `PointsBank.Membership`, as in `backend/priv/repo/seeds.exs`.
+
+## Background jobs
+
+The ledger is reconciled every night at 02:00 UTC. To do it now, or to see the last result:
+
+```bash
+docker compose -f docker-compose.yml exec backend \
+  bin/points_bank rpc 'IO.inspect(PointsBank.Reporting.reconcile())'
+docker compose -f docker-compose.yml exec backend \
+  bin/points_bank rpc 'IO.inspect(PointsBank.Reporting.latest_reconciliation())'
+```
 
 ## Repository
 

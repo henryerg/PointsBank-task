@@ -16,10 +16,15 @@ config :points_bank, PointsBankWeb.Endpoint,
     layout: false
   ]
 
-# Queues are declared together with the workers that use them.
 config :points_bank, Oban,
   repo: PointsBank.Repo,
-  queues: []
+  queues: [reconciliation: 1],
+  # In UTC, when little else happens.
+  cron: [crontab: [{"0 2 * * *", PointsBank.Reporting.Workers.ReconciliationWorker}]],
+  # Finished jobs stay long enough to look into a failure.
+  pruner: [max_age: {7, :days}],
+  # Jobs of a node that stopped. Longer than any job is allowed to run.
+  lifeline: [rescue_after: {1, :hour}]
 
 config :logger, :default_formatter,
   format: "$time $metadata[$level] $message\n",
