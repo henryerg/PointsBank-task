@@ -63,7 +63,7 @@ test('points are positive whole numbers written in digits', () => {
 test('membership numbers are 6 to 20 letters and digits, in capitals', () => {
   expect(parseMembershipNumber(' ab123456 ')).toBe('AB123456')
 
-  for (const input of ['', 'AB123', 'A'.repeat(21), 'AB 123456', 'AB-123456', 'ÄB123456']) {
+  for (const input of ['', 'AB123', 'A'.repeat(21), 'AB 123456', 'AB-123456', 'ÄB123456', 'maß123456', 'mıa123456']) {
     expect(parseMembershipNumber(input)).toBeNull()
   }
 })
