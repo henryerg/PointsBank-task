@@ -222,8 +222,8 @@ Keep the interface professional, accessible, responsive, and minimal.
 
 Use the following root-level files:
 
-- docker-compose.yml: production-oriented base configuration.
-- docker-override.yml: development overrides.
+- compose.yml: production-oriented base configuration.
+- compose.override.yml: development overrides.
 - backend/Dockerfile.
 - frontend/Dockerfile.
 - .env.example.
@@ -233,7 +233,7 @@ Production-oriented configuration must use optimized builds, environment-based c
 
 Development overrides must support source-code mounting, hot reload, development dependencies, and Mailpit.
 
-Use explicit Compose file selection because docker-override.yml is a custom filename.
+Compose loads compose.override.yml automatically, so `docker compose watch` starts development. Production requires COMPOSE_FILE=compose.yml in .env, or `docker compose -f compose.yml`.
 
 Do not hardcode credentials or commit secrets.
 

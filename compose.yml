@@ -1,8 +1,9 @@
 # Production-oriented base configuration.
 #
-#   docker compose -f docker-compose.yml up --build -d
+#   docker compose up --build -d
 #
-# For development, add docker-override.yml. See README.md.
+# Set COMPOSE_FILE=compose.yml in .env first. Without it, Compose adds compose.override.yml,
+# which turns this into the development stack. See README.md.
 name: points-bank
 
 x-backend: &backend

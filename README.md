@@ -20,7 +20,7 @@ past period always shows the same figures. Every balance comes from a double-ent
 
 ## Setup
 
-You need Docker with Compose 2.24.4 or later. Elixir and Node are not needed on
+You need Docker with Compose 2.32 or later. Elixir and Node are not needed on
 the host.
 
 ```bash
@@ -45,6 +45,7 @@ sed -i "s|^SECRET_KEY_BASE=.*|SECRET_KEY_BASE=$(openssl rand -base64 48)|" .env
 | `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` | The mail server and sender. Development always sends to Mailpit |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | Optional. Setting a username turns on authentication and requires TLS |
 | `PHX_HOST`, `POOL_SIZE` | Optional. Public host name and number of database connections |
+| `COMPOSE_FILE` | Set it to `compose.yml` on a machine that runs production. Leave it out for development |
 | `*_PORT` | Published ports |
 | `HOST_UID`, `HOST_GID` | The user that owns files the backend writes in development. Set them if `id -u` is not 1000 |
 
@@ -53,8 +54,13 @@ With the example `SMTP_HOST`, everything works except the delivery of emails.
 ### Development
 
 ```bash
-docker compose -f docker-compose.yml -f docker-override.yml up --build
+docker compose watch
 ```
+
+Compose adds `compose.override.yml` to `compose.yml` by itself. Changes of source code are reloaded
+in place; changes of dependencies, configuration or a Dockerfile restart or rebuild the service. To
+see the logs, run `docker compose logs -f` in another terminal. Ctrl+C stops only the watching;
+`docker compose down` stops the stack.
 
 | Service | Address |
 |---|---|
@@ -68,9 +74,19 @@ applies pending migrations and, in an empty database, creates the demonstration 
 
 ### Production-oriented
 
+Add this line to `.env`, so that Compose leaves out the development overrides:
+
 ```bash
-docker compose -f docker-compose.yml up --build -d
+COMPOSE_FILE=compose.yml
 ```
+
+```bash
+docker compose up --build -d
+```
+
+**Without that line, `docker compose up` starts the development stack.** To run production on a
+development machine, leave `.env` as it is and name the file:
+`docker compose -f compose.yml up --build -d`. The commands below do so, which works in both cases.
 
 The application is at http://localhost:8088, with the API under `/api`. The
 `migrate` service applies pending migrations, and the backend starts only if it
@@ -79,12 +95,12 @@ succeeds. There is no TLS: it is expected to terminate in front of this stack.
 It starts with an empty database. The demonstration data is optional there:
 
 ```bash
-docker compose -f docker-compose.yml run --rm migrate \
+docker compose -f compose.yml run --rm migrate \
   bin/points_bank eval 'PointsBank.Release.seed()'
 ```
 
 The two stacks have separate project names, containers and databases, so both can
-run at once. Stop either one with the same `-f` arguments and `down`.
+run at once. `docker compose -f compose.yml down` stops the production-oriented one.
 
 ## Demonstration data
 
@@ -113,7 +129,7 @@ The data is created only if there are no buyers. To start again, delete **everyt
 development database and start the stack anew:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-override.yml down -v
+docker compose down -v
 ```
 
 ## Using the interface
@@ -133,12 +149,10 @@ values again is then safe, unless the page was reloaded in between: check the li
 With the development stack running:
 
 ```bash
-alias dev='docker compose -f docker-compose.yml -f docker-override.yml'
-
-dev exec backend mix precommit      # compile, lockfile, format, tests
-dev exec frontend npm test
-dev exec frontend npm run lint
-dev exec frontend npm run typecheck
+docker compose exec backend mix precommit   # compile, lockfile, format, tests
+docker compose exec frontend npm test
+docker compose exec frontend npm run lint
+docker compose exec frontend npm run typecheck
 ```
 
 ## API
@@ -259,9 +273,9 @@ There are no endpoints to create buyers, prices or members. They are created wit
 The ledger is reconciled every night at 02:00 UTC. To do it now, or to see the last result:
 
 ```bash
-docker compose -f docker-compose.yml exec backend \
+docker compose -f compose.yml exec backend \
   bin/points_bank rpc 'IO.inspect(PointsBank.Reporting.reconcile())'
-docker compose -f docker-compose.yml exec backend \
+docker compose -f compose.yml exec backend \
   bin/points_bank rpc 'IO.inspect(PointsBank.Reporting.latest_reconciliation())'
 ```
 

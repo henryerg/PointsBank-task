@@ -195,9 +195,18 @@ account in one transaction, so neither exists alone.
 
 ### Separate development and production stacks
 
-**Decision:** `docker-override.yml` changes the Compose project name.
+**Decision:** `compose.override.yml` changes the Compose project name.
 **Alternative:** share one project.
 **Why:** both can run at once, and development cannot touch the other database.
+
+### Development is the default of Compose
+
+**Decision:** the standard names `compose.yml` and `compose.override.yml`, so that
+`docker compose watch` needs no arguments. A production machine sets `COMPOSE_FILE=compose.yml`.
+**Alternative:** a custom name for the overrides, which needs both files named in every command.
+The project started that way.
+**Why:** development commands are typed most often.
+**Cost:** a production machine without that setting would start the development stack.
 
 ### Migrations run in a one-shot service
 

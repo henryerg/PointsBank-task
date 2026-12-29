@@ -1,6 +1,9 @@
-# Development overrides. Compose does not load this filename automatically:
+# Development overrides. Compose loads this file by itself, unless COMPOSE_FILE is set:
 #
-#   docker compose -f docker-compose.yml -f docker-override.yml up --build
+#   docker compose watch
+#
+# Source code is bind-mounted and reloaded by Phoenix and Vite. Watching covers what they
+# cannot reload: dependencies, configuration and images.
 #
 # The separate project name keeps development containers and data apart from the
 # production-oriented stack.
@@ -37,7 +40,13 @@ services:
 
   backend:
     <<: *backend-dev
-    command: ["mix", "phx.server"]
+    command: ["mix", "do", "deps.get", "+", "phx.server"]
+    develop:
+      watch:
+        - { action: restart, path: ./backend/mix.exs }
+        - { action: restart, path: ./backend/mix.lock }
+        - { action: restart, path: ./backend/config }
+        - { action: rebuild, path: ./backend/Dockerfile }
     ports:
       - "127.0.0.1:${BACKEND_PORT:-4000}:4000"
 
@@ -46,6 +55,11 @@ services:
     build:
       target: dev
     command: ["sh", "-c", "npm install --no-audit --no-fund && npm run dev"]
+    develop:
+      watch:
+        # Not package-lock.json: npm install touches it, so every restart would cause another.
+        - { action: restart, path: ./frontend/package.json }
+        - { action: rebuild, path: ./frontend/Dockerfile }
     environment:
       API_PROXY_TARGET: http://backend:4000
     volumes:
