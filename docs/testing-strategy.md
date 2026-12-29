@@ -26,6 +26,7 @@ so it is used for real and never mocked.
 | `reporting/notification_test.exs` | Delivery, retries, permanent failures and repeated jobs, with a mocked notifier |
 | `reporting/email_notifier_test.exs` | The real adapter against a mail server on localhost that refuses, disconnects or goes silent |
 | `*_controller*_test.exs` | Status codes and bodies of the API |
+| `contract_test.exs` | The responses in `frontend/src/test/contract/` are what the API answers |
 | `error_json_test.exs` | Unhandled errors have the common format |
 
 The commands are in the [README](../README.md#tests-and-checks).
@@ -42,9 +43,11 @@ The commands are in the [README](../README.md#tests-and-checks).
 | `shared/money/formatMoney.test.ts` | Exact formatting up to 2^53 − 1 |
 | `shared/operation/OperationKeys.test.ts` | When a key is repeated and when it is new |
 | `app/App.test.tsx` | Choosing a buyer and moving between the pages |
+| `test/contract/contract.test.tsx` | The interface understands the real responses of the API and shows their amounts |
 
-No test in the repository uses a real browser or connects the frontend to the real backend. A
-change of the API's format is therefore not noticed by the frontend tests.
+The files in `frontend/src/test/contract/` connect both sides. If the backend's test fails after an
+intended change, update the file and run the frontend's tests. The other frontend tests write
+their own responses, and none uses a real browser.
 
 ## Tests that need real commits
 

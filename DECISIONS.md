@@ -232,6 +232,16 @@ notifications, TanStack Query and Zod with the frontend features.
 but need rules for when an old one expires.
 **Cost:** after a reload, the operator has to look at the list of awards before trying again.
 
+### The tests of the backend and the frontend share example responses
+
+**Decision:** the backend's tests compare its real responses with JSON files, and the frontend's
+tests render the same files.
+**Alternatives:** browser tests against the whole stack, or types generated from a specification.
+**Why:** the figures of a statement can be followed from the ledger to the screen without starting
+both sides together. A specification describes formats, not amounts.
+**Cost:** a change of the API means updating the files by hand, and only the responses in them are
+covered.
+
 ## Changes of direction
 
 ### Statements: from a monthly job to finalizing on request

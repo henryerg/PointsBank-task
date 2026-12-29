@@ -1,0 +1,50 @@
+{
+  "awarded": {
+    "data": {
+      "awarded_at": "2026-02-01T08:00:00.000000Z",
+      "buyer_id": "buyer-1",
+      "cost_cents": 4,
+      "currency": "EUR",
+      "eur_per_point": "0.004",
+      "id": "new-1",
+      "membership_number": "MEMBER0001",
+      "points": 10,
+      "price_id": "price-3"
+    }
+  },
+  "idempotency_conflict": {
+    "error": {
+      "code": "idempotency_conflict",
+      "message": "This Idempotency-Key was already used for a different request."
+    }
+  },
+  "insufficient_balance": {
+    "error": {
+      "code": "insufficient_balance",
+      "details": {
+        "available_cents": 828,
+        "required_cents": 400000
+      },
+      "message": "The prepaid balance does not cover the cost of the award."
+    }
+  },
+  "reversal_exceeds_remaining": {
+    "error": {
+      "code": "reversal_exceeds_remaining",
+      "details": {
+        "remaining_points": 50
+      },
+      "message": "The award has fewer points left to reverse."
+    }
+  },
+  "reversed": {
+    "data": {
+      "award_id": "award-1",
+      "currency": "EUR",
+      "id": "new-1",
+      "points": 1,
+      "refund_cents": 0,
+      "reversed_at": "2026-02-01T08:00:00.000000Z"
+    }
+  }
+}

@@ -21,6 +21,8 @@ x-backend-dev: &backend-dev
     - ./backend:/app
     - backend_deps:/app/deps
     - backend_build:/app/_build
+    # Responses that the tests of both sides use. The path is the same as on the host.
+    - ./frontend/src/test/contract:/frontend/src/test/contract:ro
 
 services:
   db:
